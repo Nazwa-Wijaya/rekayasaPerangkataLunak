@@ -1,5 +1,4 @@
 ﻿# Lost & Found Terintegrasi Kampus
-# Hello world
 > **Satu tempat resmi untuk melaporkan barang hilang, satu pintu untuk mengelola barang temuan, dan satu sistem untuk mengembalikan barang kepada pemiliknya.**
 
 ---
@@ -41,7 +40,7 @@ Mahasiswa dapat membuat laporan kehilangan melalui website. Barang temuan tidak 
 
 # 3. Aturan Utama Sistem
 
-1. Sistem memiliki **3 role**, yaitu User, Petugas, dan Admin.
+1. Sistem memiliki **3 role**, yaitu User (Mahasiswa), Petugas, dan Admin.
 2. User/Mahasiswa hanya dapat melihat informasi Lost & Found dan membuat laporan kehilangan.
 3. User **tidak dapat mengupload barang temuan**.
 4. Mahasiswa yang menemukan barang wajib menyerahkan barang kepada **Petugas atau Admin**.
@@ -54,181 +53,204 @@ Mahasiswa dapat membuat laporan kehilangan melalui website. Barang temuan tidak 
 
 ---
 
-# 4. Peran Pengguna
+# 4. Peran Pengguna & Use Case (UML 5G)
 
-| Fitur | User | Petugas | Admin |
-|---|:---:|:---:|:---:|
-| Melihat halaman utama | ✅ | ✅ | ✅ |
-| Melihat forum | ✅ | ✅ | ✅ |
-| Mencari/filter barang | ✅ | ✅ | ✅ |
-| Membuat laporan kehilangan | ✅ | ❌ | ❌ |
-| Menerima barang temuan | ❌ | ✅ | ✅ |
-| Input barang temuan | ❌ | ✅ | ✅ |
-| Upload foto barang temuan | ❌ | ✅ | ✅ |
-| Verifikasi laporan kehilangan | ❌ | ❌ | ✅ |
-| ACC barang temuan | ❌ | ❌ | ✅ |
-| Publikasi laporan | ❌ | ❌ | ✅ |
-| Mencocokkan barang | ❌ | ❌ | ✅ |
-| Menghubungi pemilik | ❌ | ❌ | ✅ |
-| Verifikasi kepemilikan | ❌ | ❌ | ✅ |
-| Mengelola pengembalian | ❌ | ❌ | ✅ |
-| Mengelola User/Petugas | ❌ | ❌ | ✅ |
-| Melihat riwayat | ❌ | ❌ | ✅ |
+Berdasarkan pemodelan sistem **UML_LostAndFound(5G)**, berikut adalah rincian fungsionalitas dan hak akses setiap aktor dalam sistem:
+
+```mermaid
+graph TD
+    subgraph Aktor["Aktor Sistem"]
+        U([User / Mahasiswa])
+        P([Petugas])
+        AD([Admin])
+    end
+
+    subgraph Modul["Modul & Fitur Utama"]
+        subgraph FiturUser["Fitur User"]
+            F1[Registrasi Akun & Upload KTM]
+            F2[Login Sistem]
+            F3[Lapor Barang Hilang]
+            F4[Lihat Laporan & Status Saya]
+        end
+
+        subgraph FiturBersama["Fitur Bersama (User, Petugas, Admin)"]
+            FB1[Lihat Forum Barang]
+            FB2[Cari & Filter Barang]
+            FB3[Lihat Detail Laporan]
+            FB4[Chat dengan Admin & Template Pesan]
+        end
+
+        subgraph FiturPetugas["Fitur Petugas"]
+            P1[Terima & Input Barang Temuan]
+            P2[Upload Foto Barang Temuan]
+            P3[Lihat Riwayat Barang Diterima]
+        end
+
+        subgraph FiturAdmin["Fitur Admin"]
+            A1[Verifikasi Akun Mahasiswa & KTM]
+            A2[Verifikasi Laporan Hilang ACC/Tolak]
+            A3[Verifikasi Barang Temuan ACC/Tolak]
+            A4[Catat Barang Temuan Langsung]
+            A5[Pencocokan Barang & Saran Otomatis]
+            A6[Verifikasi Kepemilikan & Pengembalian]
+            A7[Kelola Dashboard & Riwayat Sistem]
+            A8[Kedaluwarsa Otomatis 3 Hari]
+        end
+    end
+
+    %% Relasi User
+    U --> F1
+    U --> F2
+    U --> F3
+    U --> F4
+    U --> FB1
+    U --> FB2
+    U --> FB3
+    U --> FB4
+
+    %% Relasi Petugas
+    P --> F2
+    P --> P1
+    P --> P2
+    P --> P3
+    P --> FB1
+    P --> FB2
+    P --> FB3
+    P --> FB4
+
+    %% Relasi Admin
+    AD --> F2
+    AD --> FB1
+    AD --> FB2
+    AD --> FB3
+    AD --> FB4
+    AD --> A1
+    AD --> A2
+    AD --> A3
+    AD --> A4
+    AD --> A5
+    AD --> A6
+    AD --> A7
+    AD --> A8
+```
 
 ---
 
-# 5. Alur Kerja Sistem
+# 5. Alur Kerja Sistem (Flowchart)
 
 ## 5.1 Alur Laporan Barang Hilang
 
-```text
-User kehilangan barang
-        ↓
-Login
-        ↓
-Membuat laporan kehilangan
-        ↓
-PENDING
-        ↓
-Admin memeriksa laporan
-        ↓
-     Apakah ACC?
-      ↙       ↘
-    Tidak      Ya
-      ↓         ↓
-  REJECTED    ACTIVE
-                ↓
-        Tampil di Forum
-                ↓
-       Aktif maksimal 3 hari
-          ↙             ↘
-   Barang ditemukan    Tidak ditemukan
-          ↓                  ↓
-        FOUND             EXPIRED
-          ↓
- Admin mencocokkan barang
-          ↓
- Verifikasi kepemilikan
-          ↓
-       RETURNED
+```mermaid
+flowchart TD
+    Start([Start]) --> Login[User Login]
+    Login --> Input[Mengisi Form Laporan Kehilangan & Foto KTM]
+    Input --> StatusPending[Status: PENDING]
+    StatusPending --> CheckAdmin{Admin Memeriksa Laporan}
+    
+    CheckAdmin -->|Ditolak| StatusReject[Status: REJECTED] --> End([End])
+    CheckAdmin -->|Disetujui| StatusActive[Status: ACTIVE]
+    
+    StatusActive --> Forum[Tampil di Forum Lost & Found]
+    Forum --> Timer{Maksimal 3 Hari?}
+    
+    Timer -->|Lewat 3 Hari Tanpa Temuan| StatusExpired[Status: EXPIRED] --> End
+    Timer -->|Barang Ditemukan| Match[Admin Mencocokkan dengan Barang Temuan]
+    
+    Match --> Valid{Kepemilikan Valid?}
+    Valid -->|Tidak Valid| Keep[Barang Disimpan Kembali] --> End
+    Valid -->|Valid| Return[Barang Dikembalikan ke Pemilik]
+    Return --> StatusReturned[Status: RETURNED] --> End
 ```
 
 ---
 
 ## 5.2 Alur Barang Temuan
 
-Mahasiswa **tidak dapat mengupload barang temuan secara langsung**.
+> **Catatan Penting:** Mahasiswa **tidak dapat mengupload barang temuan secara langsung**. Barang wajib diserahkan kepada Petugas atau Admin kampus.
 
-```text
-Mahasiswa menemukan barang
-          ↓
-Menyerahkan barang
-          ↓
-    ┌─────┴─────┐
-    ↓           ↓
- Petugas      Admin
-    ↓           ↓
- Input &      Input &
- Upload       Upload
-    ↓           ↓
-    └─────┬─────┘
-          ↓
-     Verifikasi Admin
-          ↓
-       Apakah ACC?
-       ↙        ↘
-    Tidak        Ya
-      ↓           ↓
- Ditolak       APPROVED
-                  ↓
-          Tampil di Forum
-                  ↓
-        Mencari kecocokan
-                  ↓
-         Ada laporan cocok?
-            ↙          ↘
-          Tidak         Ya
-            ↓            ↓
-       Disimpan       Hubungi User
-                         ↓
-                 Verifikasi kepemilikan
-                         ↓
-                    Barang dikembalikan
-                         ↓
-                      RETURNED
+```mermaid
+flowchart TD
+    Start([Mahasiswa Menemukan Barang]) --> Submit[Menyerahkan Barang ke Kampus]
+    Submit --> Target{Diserahkan Kepada?}
+    
+    Target -->|Petugas| PInput[Petugas Menerima & Input Data Barang]
+    Target -->|Admin| AInput[Admin Menerima & Input Data Barang]
+    
+    PInput --> Upload[Petugas Upload Foto & Detail Barang]
+    Upload --> WaitAcc[Menunggu ACC Admin]
+    WaitAcc --> AdminVerify[Admin Memverifikasi & Validasi]
+    
+    AInput --> AdminVerify
+    
+    AdminVerify --> AccCheck{Disetujui Admin?}
+    AccCheck -->|Ditolak| Reject[Status: REJECTED] --> End([End])
+    AccCheck -->|Disetujui| Approved[Status: APPROVED / Tampil di Forum]
+    
+    Approved --> MatchSystem[Sistem / Admin Mencocokkan dengan Laporan Kehilangan]
+    MatchSystem --> FoundMatch{Ada Laporan Cocok?}
+    
+    FoundMatch -->|Belum Ada| Storage[Barang Disimpan di Ruang Lost & Found] --> End
+    FoundMatch -->|Ditemukan Cocok| Contact[Admin Menghubungi Pemilik via Chat/Template]
+    
+    Contact --> CheckOwner[Verifikasi Kepemilikan & Ciri Khusus]
+    CheckOwner --> Valid{Valid?}
+    
+    Valid -->|Tidak| Storage --> End
+    Valid -->|Ya| Handover[Penyerahan Barang ke Pemilik]
+    Handover --> StatusReturned[Status: RETURNED] --> End
 ```
 
 ---
 
-# 6. Flowchart Utama Sistem
+# 6. Flowchart Utama Sistem (UML & Integrasi Alur Lengkap)
 
-Flowchart berikut menggunakan simbol standar:
-
-- **Oval** → Start/End
-- **Persegi panjang** → Proses
-- **Diamond** → Keputusan
-- **Panah** → Arah alur
+Berikut adalah ringkasan flowchart menyeluruh yang menggabungkan seluruh proses interaksi pengguna, verifikasi admin, pengelolaan barang temuan, hingga pengembalian:
 
 ```mermaid
 flowchart TD
-    A([START]) --> B[User membuka website]
-    B --> C{Jenis aktivitas?}
+    A([START]) --> B[User membuka website & Login]
+    B --> C{Pilih Aktivitas}
 
-    C -->|Laporan kehilangan| D[User mengisi laporan kehilangan]
+    C -->|Laporan Kehilangan| D[User isi form laporan & upload KTM]
     D --> E[Status PENDING]
-    E --> F[Admin memeriksa laporan]
-    F --> G{Laporan disetujui?}
+    E --> F[Admin verifikasi laporan]
+    F --> G{Laporan Disetujui?}
 
-    G -->|Tidak| H[Status REJECTED]
-    H --> Z([END])
-
+    G -->|Tidak| H[Status REJECTED] --> Z([END])
     G -->|Ya| I[Status ACTIVE]
-    I --> J[Laporan tampil di Forum]
-    J --> K{Barang ditemukan dalam 3 hari?}
+    I --> J[Tampil di Forum Lost & Found]
+    J --> K{Ditemukan dalam 3 Hari?}
 
-    K -->|Tidak| L[Status EXPIRED]
-    L --> Z
+    K -->|Tidak| L[Status EXPIRED] --> Z
+    K -->|Ya| M[Barang dicocokkan dengan database temuan]
+    M --> O{Data Cocok?}
 
-    K -->|Ya| M[Admin menerima barang temuan]
-    M --> N[Admin mencocokkan dengan laporan]
-    N --> O{Cocok?}
-
-    O -->|Tidak| P[Barang disimpan oleh Admin]
-    P --> Q[Menunggu laporan yang sesuai]
-    Q --> N
-
+    O -->|Tidak| P[Barang disimpan aman di Admin/Petugas] --> Q[Menunggu laporan / pencocokan ulang] --> M
     O -->|Ya| R[Admin menghubungi User]
     R --> S[Verifikasi kepemilikan]
-    S --> T{Kepemilikan valid?}
+    S --> T{Valid?}
 
-    T -->|Tidak| U[Barang tetap disimpan Admin]
-    U --> Z
-
+    T -->|Tidak| U[Barang tetap disimpan] --> Z
     T -->|Ya| V[Barang dikembalikan]
-    V --> W[Status RETURNED]
-    W --> Z
+    V --> W[Status RETURNED] --> Z
 
-    C -->|Menemukan barang| X[Mahasiswa menyerahkan barang]
-    X --> Y{Diserahkan kepada siapa?}
+    C -->|Menemukan Barang| X[Mahasiswa menyerahkan barang]
+    X --> Y{Diserahkan ke?}
 
-    Y -->|Petugas| AA[Petugas menerima barang]
-    AA --> AB[Petugas input dan upload barang]
+    Y -->|Petugas| AA[Petugas terima & input data]
+    AA --> AB[Petugas upload foto barang]
     AB --> AC[Menunggu ACC Admin]
 
-    Y -->|Admin| AD[Admin menerima barang]
-    AD --> AE[Admin input barang]
+    Y -->|Admin| AD[Admin terima & input data langsung]
 
-    AC --> AF[Admin memverifikasi barang]
-    AE --> AF
+    AC --> AF[Admin verifikasi barang temuan]
+    AE[Admin Input Langsung] --> AF
+    AD --> AF
 
-    AF --> AG{Barang temuan disetujui?}
-
-    AG -->|Tidak| AH[Status REJECTED]
-    AH --> Z
-
-    AG -->|Ya| AI[Barang temuan APPROVED]
-    AI --> AJ[Barang tampil di Forum]
-    AJ --> N
+    AF --> AG{Disetujui Admin?}
+    AG -->|Tidak| AH[Status REJECTED] --> Z
+    AG -->|Ya| AI[Status APPROVED / Tampil di Forum]
+    AI --> M
 ```
 
 ---
@@ -239,12 +261,12 @@ flowchart TD
 
 Rina kehilangan dompet hitam merk Eiger di Fakultas Teknik.
 
-1. Rina membuat laporan kehilangan melalui website.
+1. Rina membuat laporan kehilangan melalui website dan melampirkan foto KTM.
 2. Status laporan menjadi `PENDING`.
 3. Admin memeriksa dan menyetujui laporan.
 4. Status berubah menjadi `ACTIVE`.
 5. Laporan tampil di forum selama maksimal 3 hari.
-6. Dimas menemukan dompet tersebut.
+6. Dimas menemukan dompet tersebut di area fakultas.
 7. Dimas menyerahkan dompet kepada Petugas.
 8. Petugas mencatat dan mengupload data dompet ke sistem.
 9. Admin memeriksa dan melakukan ACC.
@@ -272,11 +294,10 @@ Registrasi User membutuhkan:
 | Nama Lengkap | Nama mahasiswa |
 | NIM | Nomor Induk Mahasiswa |
 | Program Studi | Program studi |
+| Foto KTM | Wajib diupload untuk verifikasi |
 | Password | Disimpan dalam bentuk hash |
 
-NIM harus unik.
-
-Petugas dan Admin memiliki akun dengan hak akses sesuai role.
+NIM harus unik. Petugas dan Admin memiliki akun dengan hak akses sesuai role.
 
 ---
 
@@ -286,16 +307,14 @@ Petugas dan Admin memiliki akun dengan hak akses sesuai role.
 |---|---|
 | Nama Barang | Nama barang |
 | Kategori | Kategori barang |
-| Foto | Foto barang |
+| Foto | Foto barang (opsional) |
 | Warna | Warna barang |
 | Merk | Merk barang jika ada |
 | Tanggal Kehilangan | Tanggal kehilangan |
 | Lokasi | Lokasi terakhir barang |
 | Deskripsi | Ciri-ciri barang |
 
-Setelah dikirim, status menjadi:
-
-`PENDING`
+Setelah dikirim, status menjadi `PENDING`.
 
 ---
 
@@ -303,102 +322,29 @@ Setelah dikirim, status menjadi:
 
 Admin memeriksa laporan sebelum dipublikasikan.
 
-### Jika ditolak:
-
-`PENDING → REJECTED`
-
-Laporan tidak ditampilkan di forum.
-
-### Jika disetujui:
-
-`PENDING → ACTIVE`
-
-Laporan ditampilkan di forum dan aktif maksimal 3 hari.
+- **Jika ditolak**: `PENDING → REJECTED` (Tidak ditampilkan di forum).
+- **Jika disetujui**: `PENDING → ACTIVE` (Ditampilkan di forum, aktif maksimal 3 hari).
 
 ---
 
 ## 8.4 Barang Temuan
 
-User tidak memiliki fitur upload barang temuan.
+User tidak memiliki fitur upload barang temuan. Barang temuan harus diserahkan secara langsung kepada **Petugas** atau **Admin**.
 
-Barang temuan harus diserahkan secara langsung kepada:
-
-- Petugas, atau
-- Admin.
-
-### Jika diterima Petugas:
-
-```text
-Petugas menerima
-       ↓
-Input data barang
-       ↓
-Upload foto
-       ↓
-Menunggu ACC Admin
-       ↓
-Admin verifikasi
-```
-
-### Jika diterima Admin:
-
-```text
-Admin menerima
-       ↓
-Input data barang
-       ↓
-Admin verifikasi
-       ↓
-ACC
-```
+- **Jika diterima Petugas**: Petugas menerima → Input data → Upload foto → Menunggu ACC Admin → Verifikasi Admin.
+- **Jika diterima Admin**: Admin menerima → Input data → Verifikasi Admin → ACC.
 
 ---
 
 ## 8.5 Pencarian dan Filter
 
-Forum dapat menyediakan pencarian berdasarkan:
-
-- Nama barang
-- Merk
-- Deskripsi
-
-Filter berdasarkan:
-
-- Kategori
-- Lokasi
-- Tanggal
-- Status
+Forum menyediakan pencarian berdasarkan nama barang, merk, dan deskripsi, serta filter berdasarkan kategori, lokasi, tanggal, dan status.
 
 ---
 
-## 8.6 Pencocokan Barang
+## 8.6 Pencocokan Barang & Verifikasi Kepemilikan
 
-Admin mencocokkan barang temuan dengan laporan kehilangan berdasarkan:
-
-- Nama barang
-- Kategori
-- Warna
-- Merk
-- Lokasi
-- Tanggal
-- Deskripsi
-- Ciri khusus
-
-Jika ditemukan kecocokan, Admin menghubungi User.
-
----
-
-## 8.7 Verifikasi Kepemilikan
-
-Sebelum barang dikembalikan, Admin melakukan verifikasi berdasarkan:
-
-- Detail barang
-- Ciri khusus
-- Isi barang
-- Bukti kepemilikan
-- Informasi pada laporan kehilangan
-
-Jika valid, barang dapat dikembalikan.
+Admin mencocokkan barang temuan dengan laporan kehilangan berdasarkan kategori, warna, merk, lokasi, dan ciri khusus. Sebelum dikembalikan, Admin memverifikasi kepemilikan secara ketat.
 
 ---
 
@@ -410,11 +356,7 @@ Laporan yang telah disetujui aktif selama **3 hari**.
 approved_at + 3 hari = expired_at
 ```
 
-Jika tidak ditemukan kecocokan:
-
-`ACTIVE → EXPIRED`
-
-Laporan tidak lagi ditampilkan sebagai laporan aktif di forum, tetapi datanya tetap tersimpan sebagai riwayat.
+Jika tidak ditemukan kecocokan: `ACTIVE → EXPIRED` (Data tersimpan sebagai riwayat).
 
 ---
 
@@ -429,81 +371,32 @@ Laporan tidak lagi ditampilkan sebagai laporan aktif di forum, tetapi datanya te
 | `RETURNED` | Barang dikembalikan | Pemilik telah diverifikasi |
 | `EXPIRED` | Masa aktif berakhir | 3 hari tanpa kecocokan |
 
-Untuk barang temuan, dapat digunakan status tambahan:
-
-| Status | Arti |
-|---|---|
-| `PENDING_APPROVAL` | Menunggu ACC Admin |
-| `APPROVED` | Disetujui Admin |
-| `MATCHED` | Cocok dengan laporan kehilangan |
-| `RETURNED` | Sudah dikembalikan |
+Status tambahan untuk barang temuan:
+- `PENDING_APPROVAL`: Menunggu ACC Admin
+- `APPROVED`: Disetujui Admin
+- `MATCHED`: Cocok dengan laporan kehilangan
+- `RETURNED`: Sudah dikembalikan
 
 ---
 
 # 11. Desain Database
 
-Database utama terdiri dari enam tabel.
-
 | Tabel | Fungsi | Kolom Utama |
 |---|---|---|
-| `users` | Akun User, Petugas, Admin | id, name, nim, prodi, password, role, created_at |
+| `users` | Akun User, Petugas, Admin | id, name, nim, prodi, ktm_photo, password, role, created_at |
 | `categories` | Kategori barang | id, name |
 | `lost_reports` | Laporan kehilangan | id, user_id, category_id, item_name, photo, color, brand, description, lost_location, lost_date, status, approved_at, expired_at, created_at |
 | `found_items` | Barang temuan | id, category_id, item_name, photo, color, brand, description, found_location, found_date, status, received_by, created_at |
 | `matches` | Hubungan laporan dan barang | id, lost_report_id, found_item_id, matched_by, matched_at |
 | `returns` | Riwayat pengembalian | id, lost_report_id, found_item_id, user_id, verified_by, returned_at, notes |
 
-### Role pada tabel `users`
-
-```text
-USER
-PETUGAS
-ADMIN
-```
-
-Kolom `received_by` pada `found_items` digunakan untuk mencatat apakah barang diterima oleh Petugas atau Admin.
-
 ---
 
 # 12. Halaman Aplikasi
 
-## User
-
-- Beranda
-- Forum Lost & Found
-- Cari Barang
-- Buat Laporan Kehilangan
-- Laporan Saya
-- Detail Laporan
-- Profil
-- Login/Register
-
-User tidak memiliki akses ke halaman pengelolaan barang temuan.
-
-## Petugas
-
-- Dashboard Petugas
-- Barang Temuan
-- Tambah Barang Temuan
-- Upload Foto Barang
-- Detail Barang
-- Riwayat Barang yang Diterima
-
-Petugas tidak dapat melakukan ACC.
-
-## Admin
-
-- Dashboard Admin
-- Laporan Masuk
-- Verifikasi Laporan
-- Forum
-- Barang Temuan
-- Verifikasi Barang Temuan
-- Pencocokan Barang
-- Pengembalian Barang
-- Data User
-- Data Petugas
-- Riwayat
+- **User**: Beranda, Forum, Cari Barang, Buat Laporan Kehilangan, Laporan Saya, Detail Laporan, Profil, Login/Register.
+- **Petugas**: Dashboard Petugas, Barang Temuan, Tambah Barang Temuan, Upload Foto Barang, Riwayat Barang.
+- **Admin**: Dashboard Admin, Verifikasi Laporan, Verifikasi Barang Temuan, Pencocokan Barang, Pengembalian Barang, Data User, Data Petugas, Riwayat.
 
 ---
 
@@ -518,100 +411,34 @@ Petugas tidak dapat melakukan ACC.
 
 ---
 
-# 14. MVP
+# 14. MVP (Minimum Viable Product)
 
-### User
-
-- [ ] Register
-- [ ] Login
-- [ ] Melihat forum
-- [ ] Search & filter
-- [ ] Membuat laporan kehilangan
-- [ ] Melihat status laporan
-
-### Petugas
-
-- [ ] Login
-- [ ] Menerima barang temuan
-- [ ] Input barang temuan
-- [ ] Upload foto barang
-- [ ] Melihat riwayat barang yang diterima
-
-### Admin
-
-- [ ] Login
-- [ ] Dashboard Admin
-- [ ] Verifikasi laporan kehilangan
-- [ ] ACC barang temuan
-- [ ] Menerima barang temuan
-- [ ] Input barang temuan
-- [ ] Mencocokkan barang
-- [ ] Menghubungi pemilik
-- [ ] Verifikasi kepemilikan
-- [ ] Mengelola pengembalian
-- [ ] Mengelola User dan Petugas
-- [ ] Melihat riwayat
+- **User**: Register (with KTM), Login, Melihat forum, Search & filter, Membuat laporan kehilangan, Melihat status laporan.
+- **Petugas**: Login, Menerima barang temuan, Input barang temuan, Upload foto barang, Melihat riwayat.
+- **Admin**: Login, Dashboard, Verifikasi laporan kehilangan, ACC barang temuan, Input barang temuan, Pencocokan barang, Verifikasi kepemilikan, Kelola pengembalian, Kelola User & Petugas, Lihat riwayat.
 
 ---
 
 # 15. Pengembangan Selanjutnya
 
-Setelah MVP selesai, sistem dapat dikembangkan dengan:
-
-- Notifikasi otomatis
-- Email notification
+- Notifikasi otomatis & Email
 - Peta lokasi kehilangan
 - Statistik Lost & Found
-- QR Code laporan
-- Smart matching
+- QR Code laporan & Smart matching
 - Integrasi sistem akademik kampus
-- Notifikasi kepada Petugas/Admin ketika ada laporan baru
 
 ---
 
-# 16. Pertanyaan yang Sering Muncul Saat Presentasi
+# 16. FAQ / Tanya Jawab Presentasi
 
-### Kenapa mahasiswa tidak bisa upload barang temuan?
-
-Agar barang temuan tidak sembarangan dipublikasikan dan keberadaannya dapat dipastikan berada di bawah pengelolaan kampus.
-
-### Kenapa ada Petugas?
-
-Petugas membantu menerima dan mencatat barang temuan sehingga proses pengelolaan barang tidak hanya bergantung kepada Admin.
-
-### Apakah Admin bisa menerima barang?
-
-Ya. Admin dapat menerima barang secara langsung dan mencatatnya ke sistem.
-
-### Apakah barang dari Petugas langsung tampil di website?
-
-Tidak. Barang yang diinput Petugas harus diverifikasi dan di-ACC Admin terlebih dahulu.
-
-### Bagaimana mencegah laporan palsu?
-
-Laporan kehilangan harus diverifikasi Admin dan User teridentifikasi menggunakan NIM.
-
-### Bagaimana mencegah barang diberikan kepada orang yang salah?
-
-Admin melakukan verifikasi kepemilikan sebelum barang dikembalikan.
-
-### Apa yang terjadi setelah 3 hari?
-
-Laporan berubah menjadi `EXPIRED` dan tidak lagi ditampilkan sebagai laporan aktif, tetapi datanya tetap tersimpan sebagai riwayat.
+- **Kenapa mahasiswa tidak bisa upload barang temuan?** Agar barang temuan tidak sembarangan dipublikasikan dan keberadaannya dipastikan di bawah pengelolaan kampus.
+- **Kenapa ada Petugas?** Membantu menerima dan mencatat barang temuan sehingga proses tidak hanya bergantung pada Admin.
+- **Apakah laporan palsu bisa dicegah?** Ya, melalui verifikasi KTM dan persetujuan Admin.
+- **Apa yang terjadi setelah 3 hari?** Laporan berubah menjadi `EXPIRED` dan tersimpan sebagai riwayat.
 
 ---
 
-# 17. Kesimpulan
-
-Sistem **Lost & Found Terintegrasi Kampus** membagi proses menjadi tiga pihak:
-
-> **User melaporkan kehilangan → Petugas/Admin menerima barang temuan → Admin memverifikasi, mencocokkan, dan mengembalikan barang.**
-
-Dengan pembagian tersebut, mahasiswa tidak dapat sembarangan mengunggah barang temuan, seluruh laporan memiliki proses verifikasi, dan pengembalian barang dilakukan melalui pihak kampus.
-
----
-
-# 18. Informasi Project
+# 17. Informasi Project
 
 | Informasi | Detail |
 |---|---|
@@ -622,4 +449,4 @@ Dengan pembagian tersebut, mahasiswa tidak dapat sembarangan mengunggah barang t
 | Status | Development |
 | Backend | Flask |
 | Database | MySQL / SQLite |
-| Repository | GitHub |
+| Repository | [GitHub - Nazwa-Wijaya/rekayasaPerangkataLunak](https://github.com/Nazwa-Wijaya/rekayasaPerangkataLunak.git) |
