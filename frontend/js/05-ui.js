@@ -21,15 +21,25 @@ function toast(m) {
   }, 2800);
 }
 
-function setR(id, st) {
+function setR(id, st, reason = "") {
   // Ganti set lokal: pakai endpoint approve admin (ACTIVE/REJECTED).
   const approve = st !== "REJECTED";
-  API.req(`/api/reports/${id}/approve`, { method: "PATCH", body: { approve } })
+  const body = approve ? { approve: true } : { approve: false, reason: String(reason || "").trim() };
+  API.req(`/api/reports/${id}/approve`, { method: "PATCH", body })
     .then((r) => {
       toast(r.message);
       refreshStore().then(() => app());
     })
     .catch((e) => toast(e.message));
+}
+
+function rejectReportPrompt(id) {
+  const reason = prompt("Masukkan alasan penolakan laporan:");
+  if (reason === null) return;
+  if (!reason.trim()) {
+    return toast("Alasan penolakan wajib diisi.");
+  }
+  setR(id, "REJECTED", reason.trim());
 }
 
 const exp = (r) => {

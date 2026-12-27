@@ -11,6 +11,7 @@ const S = {
   PENDING_APPROVAL: "Menunggu ACC Admin",
   APPROVED: "Disetujui (Tersimpan)",
   MATCHED: "Dicocokkan",
+  ARCHIVED: "Diarsipkan (>30 hari)",
 };
 
 const CATS = [

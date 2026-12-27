@@ -1,4 +1,4 @@
-VIEWSmysql`component`-- ==========================================================
+-- ==========================================================
 -- DATABASE: lost_and_found_kampus
 -- Sistem Informasi Lost & Found Terintegrasi Kampus
 -- Kompatibel dengan MySQL / MariaDB (Laragon / phpMyAdmin / HeidiSQL)
@@ -96,6 +96,8 @@ CREATE TABLE `lost_reports` (
   `description` TEXT NOT NULL COMMENT 'Ciri-ciri khusus rahasia / deskripsi barang',
   `photo` MEDIUMTEXT NULL COMMENT 'Foto barang (base64 atau path/URL)',
   `status` ENUM('PENDING', 'ACTIVE', 'FOUND', 'RETURNED', 'REJECTED', 'EXPIRED') NOT NULL DEFAULT 'PENDING' COMMENT 'Status laporan kehilangan',
+  `rejected_reason` TEXT NULL COMMENT 'Alasan penolakan laporan oleh admin',
+  `extension_count` TINYINT NOT NULL DEFAULT 0 COMMENT 'Jumlah perpanjangan masa aktif (maks 2x)',
   `approved_at` DATETIME NULL COMMENT 'Waktu disetujui Admin (ACC)',
   `expired_at` DATETIME NULL COMMENT 'Masa aktif berakhir (approved_at + 3 hari)',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -123,7 +125,13 @@ CREATE TABLE `found_items` (
   `found_date` DATE NOT NULL COMMENT 'Tanggal ditemukan',
   `description` TEXT NULL COMMENT 'Kondisi barang dan catatan saat diterima',
   `photo` MEDIUMTEXT NULL COMMENT 'Foto barang temuan (base64 / path / URL)',
-  `status` ENUM('PENDING_APPROVAL', 'APPROVED', 'MATCHED', 'RETURNED', 'REJECTED') NOT NULL DEFAULT 'PENDING_APPROVAL' COMMENT 'Status barang temuan',
+  `status` ENUM('PENDING_APPROVAL', 'APPROVED', 'MATCHED', 'RETURNED', 'REJECTED', 'ARCHIVED') NOT NULL DEFAULT 'PENDING_APPROVAL' COMMENT 'Status barang temuan',
+  `finder_name` VARCHAR(100) NULL COMMENT 'Nama penemu barang (opsional)',
+  `finder_contact` VARCHAR(50) NULL COMMENT 'NIM / kontak penemu (opsional)',
+  `storage_location` VARCHAR(100) NULL COMMENT 'Lokasi rak/loker penyimpanan fisik',
+  `handover_status` ENUM('AT_PETUGAS', 'AT_ADMIN') NOT NULL DEFAULT 'AT_ADMIN' COMMENT 'Posisi fisik barang',
+  `rejected_reason` TEXT NULL COMMENT 'Alasan penolakan barang temuan oleh admin',
+  `archived_at` DATETIME NULL COMMENT 'Waktu diarsipkan (>30 hari tidak diambil)',
   `received_by_id` INT NOT NULL COMMENT 'Petugas atau Admin yang mencatat penerimaan barang',
   `received_by_name` VARCHAR(100) NOT NULL COMMENT 'Nama pencatat (misal: Petugas - Budi Santoso)',
   `approved_by_id` INT NULL COMMENT 'Admin yang menyetujui (ACC)',
@@ -158,9 +166,9 @@ CREATE TABLE `matches` (
 -- ==========================================================
 CREATE TABLE `returns` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
-  `lost_report_id` INT NOT NULL COMMENT 'ID laporan kehilangan yang dikembalikan',
+  `lost_report_id` INT NULL COMMENT 'ID laporan kehilangan yang dikembalikan (NULL jika klaim langsung barang temuan)',
   `found_item_id` INT NULL COMMENT 'ID barang temuan yang diserahkan',
-  `user_id` INT NOT NULL COMMENT 'ID mahasiswa pemilik barang',
+  `user_id` INT NULL COMMENT 'ID mahasiswa pemilik barang (NULL jika klaim langsung tanpa akun pelapor)',
   `verified_by_id` INT NOT NULL COMMENT 'ID admin yang memverifikasi dan menyerahkan',
   `returned_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Waktu resmi penyerahan',
   `check_1_details` BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Cek 1: Ciri khusus sesuai',

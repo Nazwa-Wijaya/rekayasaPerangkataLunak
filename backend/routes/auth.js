@@ -8,7 +8,7 @@ const { uploadKtm, fileToBase64 } = require("../middleware/uploadKtm");
 const { authLimiter, passwordResetLimiter } = require("../middleware/rateLimit");
 const crypto = require("crypto");
 const nodemailer = require("nodemailer");
-const { sendErr } = require("../utils/sendErr");
+const { sendErr, sendServerErr } = require("../utils/sendErr");
 const { audit } = require("../utils/audit");
 const { publicUser } = require("../utils/publicUser");
 
@@ -100,7 +100,7 @@ router.post("/api/auth/login", authLimiter, async (req, res) => {
       user: publicUser(user),
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerErr(res, err, "Gagal memproses login.");
   }
 });
 router.post("/api/auth/forgot-password", passwordResetLimiter, async (req, res) => {
@@ -303,7 +303,7 @@ router.post("/api/auth/register", authLimiter, (req, res) => {
           "Foto KTM terlalu besar untuk database. Gunakan foto yang lebih kecil, atau naikkan max_allowed_packet MySQL (mis. 16M).",
         );
       }
-      res.status(500).json({ success: false, message: err.message });
+      return sendServerErr(res, err, "Gagal memproses pendaftaran.");
     }
   });
 });
@@ -319,7 +319,7 @@ router.get(
       );
       res.json({ success: true, data: rows });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      return sendServerErr(res, err, "Gagal memuat antrean verifikasi pendaftaran.");
     }
   },
 );
@@ -336,7 +336,7 @@ router.post(
         return sendErr(res, 400, "Alasan penolakan wajib diisi.");
       }
       const status = approve === false ? "REJECTED" : "ACTIVE";
-      await db.query(
+      const [result] = await db.query(
         "UPDATE users SET verification_status = ?, rejected_reason = ?, verified_by_id = ?, verified_at = ? WHERE id = ? AND role = 'user'",
         [
           status,
@@ -346,6 +346,9 @@ router.post(
           user_id,
         ],
       );
+      if (!result.affectedRows) {
+        return sendErr(res, 404, "Akun mahasiswa tidak ditemukan.");
+      }
       await audit(
         req.auth.id,
         approve === false ? "regist.reject" : "regist.approve",
@@ -361,7 +364,7 @@ router.post(
             : "Pendaftaran disetujui. Mahasiswa bisa masuk.",
       });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      return sendServerErr(res, err, "Gagal memproses verifikasi pendaftaran.");
     }
   },
 );
@@ -374,7 +377,7 @@ router.get("/api/auth/me", requireAuth, async (req, res) => {
     if (rows.length === 0) return sendErr(res, 401, "Akun tidak ditemukan.");
     res.json({ success: true, user: publicUser(rows[0]) });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerErr(res, err, "Gagal memuat profil akun.");
   }
 });
 

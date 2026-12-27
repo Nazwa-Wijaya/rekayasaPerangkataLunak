@@ -32,8 +32,8 @@ V.masuk = function () {
             <td>
               <div class="act">
                 <button class="btn ghost sm detail-action" onclick="detail(${r.id})">Detail</button>
-                <button class="btn sm" onclick="setR(${r.id}, 'ACTIVE');toast('Laporan barang hilang disetujui dan aktif di forum selama 3 hari');app()">Setujui (ACC)</button>
-                <button class="btn bad sm" onclick="setR(${r.id}, 'REJECTED');toast('Laporan barang hilang ditolak');app()">Tolak</button>
+                <button class="btn sm" onclick="setR(${r.id}, 'ACTIVE')">Setujui (ACC)</button>
+                <button class="btn bad sm" onclick="rejectReportPrompt(${r.id})">Tolak</button>
                 <button class="btn ghost sm" onclick="chatAbout(${r.id})">Chat</button>
               </div>
             </td>
@@ -256,9 +256,18 @@ V.input_temuan = function () {
           <label>Nomor ruang kelas (4 digit)</label>
           <input name="kn" inputmode="numeric" autocomplete="off" required maxlength="4" minlength="4" pattern="[0-9]{4}" title="Isi 4 digit angka" placeholder="Contoh: 1305" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
         </div>
+        <div class="f">
+          <label>Nama penemu (opsional)</label>
+          <input name="fn" maxlength="100" placeholder="Contoh: Dimas Prakoso">
+        </div>
+        <div class="f">
+          <label>NIM / kontak penemu (opsional)</label>
+          <input name="fc" maxlength="50" placeholder="Contoh: 2211014 / 0812...">
+        </div>
         <div class="f w">
           <label>Foto barang temuan</label>
           <input type="file" name="foto" accept="image/*" onchange="previewImg(this, '#preview-petugas-found')">
+          <div class="meta" style="margin-top:4px">Tips privasi: jangan memotret detail rahasia / isi dompet atau kartu identitas secara terbuka.</div>
           <img id="preview-petugas-found" class="img-preview" style="display:none">
         </div>
         <div class="f w">
@@ -284,7 +293,7 @@ V.riwayat_petugas = function () {
         "Seluruh barang temuan yang pernah Anda terima.",
       ) +
       tbl(
-        ["Barang", "Kategori", "Lokasi", "Tanggal", "Status", ""],
+        ["Barang", "Kategori", "Lokasi", "Tanggal", "Posisi Fisik", "Status", ""],
         list.map(
           (f) => `
           <tr>
@@ -292,7 +301,8 @@ V.riwayat_petugas = function () {
             <td>${esc(f.cat)}</td>
             <td>${esc(f.loc)}</td>
             <td>${fmt(f.date)}</td>
-            <td>${badge(f.status)}</td>
+            <td>${f.handover_status === "AT_PETUGAS" ? "Di Petugas" : "Diterima Admin"}</td>
+            <td>${badge(f.status)}${f.status === "REJECTED" && f.rejected_reason ? `<div class="meta" style="color:var(--err);margin-top:4px">Alasan: ${esc(f.rejected_reason)}</div>` : ""}</td>
             <td><button class="btn ghost sm detail-action" onclick="detailFound(${f.id})">Detail</button></td>
           </tr>
         `,

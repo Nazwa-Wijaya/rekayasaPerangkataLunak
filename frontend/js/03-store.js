@@ -10,6 +10,7 @@ let DB = {
   msgs: [],
   matches: [],
   returns: [],
+  stats: null,
 };
 let CATS_DYNAMIC = [];
 
@@ -30,6 +31,8 @@ const mapReport = (r) => ({
   photo: r.photo || "",
   photos: Array.isArray(r.photos) ? r.photos : [],
   status: r.status,
+  rejected_reason: r.rejected_reason || null,
+  extension_count: Number(r.extension_count || 0),
   appr: r.approved_at || null,
   expired_at: r.expired_at || null,
   created_at: r.created_at,
@@ -54,6 +57,12 @@ const mapFound = (f) => ({
   desc: f.description,
   photo: f.photo || "",
   status: f.status,
+  finder_name: f.finder_name || "",
+  finder_contact: f.finder_contact || "",
+  storage_location: f.storage_location || "",
+  handover_status: f.handover_status || "AT_ADMIN",
+  rejected_reason: f.rejected_reason || null,
+  archived_at: f.archived_at || null,
   received_by: f.received_by_name || f.received_by || "",
   received_by_id: f.received_by_id,
   created_at: f.created_at,
@@ -98,12 +107,14 @@ function getSortedStudentsForAdmin() {
 
 async function refreshStore() {
   try {
-    const [rep, fnd] = await Promise.all([
+    const [rep, fnd, st] = await Promise.all([
       API.req("/api/reports"),
       API.req("/api/found"),
+      API.req("/api/stats").catch(() => ({ data: null })),
     ]);
     DB.reports = (rep.data || []).map(mapReport);
     DB.found = (fnd.data || []).map(mapFound);
+    DB.stats = st && st.data ? st.data : null;
     try {
       const cats = await API.req("/api/categories");
       if (Array.isArray(cats.data) && cats.data.length) {

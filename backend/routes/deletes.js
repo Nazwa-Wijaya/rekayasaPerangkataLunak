@@ -1,14 +1,14 @@
 // routes/deletes.js — Hapus per-item.
 const express = require("express");
 const db = require("../config/db");
-const { sendErr } = require("../utils/sendErr");
+const { sendErr, sendServerErr } = require("../utils/sendErr");
 const { audit } = require("../utils/audit");
 const { requireAuth, requireRole } = require("../middleware/auth");
 
 const router = express.Router();
 
 // ==========================================
-// 4c. HAPUS LAPORAN / TEMUAN (ganti reset global: hapus per-item + audit)
+// 4c. HAPUS LAPORAN / TEMUAN (hapus per-item + audit)
 // ==========================================
 router.delete(
   "/api/reports/:id",
@@ -16,7 +16,12 @@ router.delete(
   requireRole("admin"),
   async (req, res) => {
     try {
-      await db.query("DELETE FROM lost_reports WHERE id = ?", [req.params.id]);
+      const [result] = await db.query("DELETE FROM lost_reports WHERE id = ?", [
+        req.params.id,
+      ]);
+      if (!result.affectedRows) {
+        return sendErr(res, 404, "Laporan kehilangan tidak ditemukan.");
+      }
       await audit(
         req.auth.id,
         "report.delete",
@@ -26,10 +31,11 @@ router.delete(
       );
       res.json({ success: true, message: "Laporan kehilangan dihapus." });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      return sendServerErr(res, err, "Gagal menghapus laporan kehilangan.");
     }
   },
 );
+
 router.delete(
   "/api/found/:id",
   requireAuth,
@@ -49,7 +55,12 @@ router.delete(
             "Anda hanya boleh menghapus barang yang Anda terima.",
           );
       }
-      await db.query("DELETE FROM found_items WHERE id = ?", [req.params.id]);
+      const [result] = await db.query("DELETE FROM found_items WHERE id = ?", [
+        req.params.id,
+      ]);
+      if (!result.affectedRows) {
+        return sendErr(res, 404, "Barang temuan tidak ditemukan.");
+      }
       await audit(
         req.auth.id,
         "found.delete",
@@ -59,7 +70,7 @@ router.delete(
       );
       res.json({ success: true, message: "Barang temuan dihapus." });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      return sendServerErr(res, err, "Gagal menghapus barang temuan.");
     }
   },
 );

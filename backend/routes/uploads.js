@@ -3,7 +3,7 @@ const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const db = require("../config/db");
-const { sendErr } = require("../utils/sendErr");
+const { sendErr, sendServerErr } = require("../utils/sendErr");
 const { requireAuth, requireRole } = require("../middleware/auth");
 
 const router = express.Router();
@@ -91,7 +91,7 @@ const serveKtmImage = async (req, res) => {
       "File KTM lama sudah tidak tersedia di server. Minta mahasiswa daftar ulang.",
     );
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerErr(res, err, "Gagal memuat foto KTM.");
   }
 };
 // Route kanonis

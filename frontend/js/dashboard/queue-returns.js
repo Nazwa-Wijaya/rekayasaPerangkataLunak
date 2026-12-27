@@ -93,15 +93,22 @@ function fvReturnRows(q) {
   const rows = fvReturns()
     .filter((r) => fvInPeriod(r.at))
     .map((r) => {
-      const rep = DB.reports.find((x) => x.id === r.report_id) || {};
-      const owner = uobj(r.user_id);
+      const rep = r.report_id
+        ? DB.reports.find((x) => x.id === r.report_id) || {}
+        : {};
+      const fnd = r.found_id
+        ? DB.found.find((x) => x.id === r.found_id) || {}
+        : {};
+      const item = rep.id ? rep : fnd;
+      const owner = r.user_id ? uobj(r.user_id) : {};
+      const displayName = owner.name || r.taker || "-";
       const ver = r.verified_by_id ? uname(r.verified_by_id) : "-";
-      return { r, rep, owner, ver };
+      return { r, rep, fnd, item, owner, displayName, ver };
     })
     .filter(
-      ({ rep, owner, ver, r }) =>
+      ({ item, displayName, owner, ver, r }) =>
         !query ||
-        [rep.name, rep.cat, owner.name, owner.nim, owner.prodi, ver, r.taker]
+        [item.name, item.cat, displayName, owner.nim, owner.prodi, ver, r.taker]
           .filter(Boolean)
           .join(" ")
           .toLocaleLowerCase("id-ID")
@@ -115,14 +122,21 @@ function fvReturnRows(q) {
     );
   return rows
     .slice(0, 6)
-    .map(({ r, rep, owner, ver }) => {
+    .map(({ r, rep, fnd, item, owner, displayName, ver }) => {
       const other =
-        r.taker && r.taker !== owner.name
+        owner.name && r.taker && r.taker !== owner.name
           ? `<small>Diambil oleh ${esc(r.taker)}</small>`
+          : !rep.id && fnd.id
+            ? `<small>Klaim langsung</small>`
+            : "";
+      const clickAttr = rep.id
+        ? `onclick="detail(${rep.id})" tabindex="0"`
+        : fnd.id
+          ? `onclick="detailFound(${fnd.id})" tabindex="0"`
           : "";
-      return `<div class="fv-tr fv-ret" role="row" ${rep.id ? `onclick="detail(${rep.id})" tabindex="0"` : ""}>
-        <div class="fv-who" role="cell">${fvAvatar(owner.name)}<div><b>${esc(owner.name || "-")}</b><small>${esc(owner.nim ? "NIM " + owner.nim : "")}${owner.prodi ? " • " + esc(owner.prodi) : ""}</small></div></div>
-        <div role="cell"><b>${esc(rep.name || "-")}</b><small>${esc(rep.cat || "")}</small></div>
+      return `<div class="fv-tr fv-ret" role="row" ${clickAttr}>
+        <div class="fv-who" role="cell">${fvAvatar(displayName)}<div><b>${esc(displayName)}</b><small>${esc(owner.nim ? "NIM " + owner.nim : "Klaim Langsung")}${owner.prodi ? " • " + esc(owner.prodi) : ""}</small></div></div>
+        <div role="cell"><b>${esc(item.name || "-")}</b><small>${esc(item.cat || "")}</small></div>
         <div role="cell"><span>${esc(ver)}</span>${other}</div>
         <div role="cell">${fvDate(r.at) ? fmtT(r.at) : "-"}</div>
         <div role="cell"><span class="fv-chip st-returned">Selesai</span></div></div>`;

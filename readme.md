@@ -1,4 +1,4 @@
-﻿# Lost & Found Terintegrasi Kampus
+# Lost & Found Terintegrasi Kampus
 
 > **Satu tempat resmi untuk melaporkan barang hilang, satu pintu untuk mengelola barang temuan, dan satu sistem untuk mengembalikan barang kepada pemiliknya.**
 
@@ -8,17 +8,18 @@
 
 **Lost & Found Terintegrasi Kampus** adalah aplikasi web berbasis **Node.js (Express.js)**, **MySQL/MariaDB**, dan **Vanilla JavaScript (SPA)** yang digunakan untuk mengelola laporan barang hilang dan barang temuan di lingkungan kampus.
 
-Mahasiswa dapat membuat laporan kehilangan melalui website setelah akun dan KTM-nya diverifikasi oleh Admin. Barang temuan **tidak dapat langsung diunggah oleh mahasiswa**. Mahasiswa yang menemukan barang wajib menyerahkannya kepada **Petugas atau Admin**. Petugas dapat mencatat dan mengunggah data barang temuan (menunggu ACC Admin), sedangkan Admin dapat menerima barang secara langsung, memverifikasi laporan/temuan, mencocokkan barang, berkomunikasi via chat, serta memvalidasi pengembalian barang kepada pemiliknya.
+Mahasiswa dapat membuat laporan kehilangan melalui website setelah akun dan KTM-nya diverifikasi oleh Admin. Barang temuan **tidak dapat langsung diunggah oleh mahasiswa**—penemu wajib menyerahkannya kepada **Petugas atau Admin**. Sistem mendukung pencocokan laporan hilang dengan barang temuan, **klaim langsung barang temuan** (tanpa perlu membuat laporan kehilangan terlebih dahulu), pembatalan match bila verifikasi gagal, perpanjangan masa aktif laporan (maks. 2×), retensi barang temuan **30 hari (`ARCHIVED`)**, pelacakan serah terima fisik Petugas → Admin + kode rak/loker, serta **cetak Berita Acara Serah Terima (PDF)**.
 
 | Pertanyaan | Jawaban |
 |---|---|
 | Untuk siapa? | Mahasiswa (`user`), Petugas (`petugas`), dan Admin (`admin`) |
-| Apa yang dilakukan User? | Registrasi (upload KTM), login, melihat forum Lost & Found, membuat laporan kehilangan, memantau status, dan chat dengan Admin |
+| Apa yang dilakukan User? | Registrasi (upload KTM), login, melihat forum Lost & Found, membuat & memperpanjang laporan kehilangan, memantau status/alasan penolakan, dan chat dengan Admin |
 | Bagaimana jika mahasiswa menemukan barang? | Barang diserahkan langsung kepada Petugas atau Admin |
-| Apa peran Petugas? | Menerima barang temuan, mencatat detail, dan mengunggah foto barang (menunggu ACC Admin) |
-| Apa peran Admin? | Verifikasi akun KTM mahasiswa, ACC/tolak laporan kehilangan & barang temuan, input barang temuan langsung, mencocokkan barang, chat, dan validasi pengembalian |
-| Berapa lama laporan aktif? | Maksimal **3 hari** sejak disetujui (`approved_at + 3 hari`) |
-| Kenapa lebih baik dari grup WhatsApp? | Data terpusat, terstruktur, terverifikasi KTM & Admin, memiliki status, riwayat pengembalian, serta audit log |
+| Apa peran Petugas? | Menerima barang temuan, mencatat detail & data penemu (opsional), dan mengunggah foto barang (`PENDING_APPROVAL`, posisi fisik `AT_PETUGAS`) |
+| Apa peran Admin? | Verifikasi akun KTM mahasiswa, ACC/tolak laporan & temuan (wajib alasan bila ditolak), konfirmasi serah terima fisik + kode rak, input temuan langsung, mencocokkan/membatalkan match, melayani klaim langsung, chat, validasi pengembalian & cetak Berita Acara PDF, serta pengarsipan >30 hari |
+| Berapa lama laporan aktif? | Maksimal **3 hari** sejak disetujui (dapat diperpanjang +3 hari, maks. **2×**) |
+| Berapa lama barang temuan disimpan? | Hingga **30 hari** di status `APPROVED`, lalu otomatis diarsipkan (`ARCHIVED`) bila tidak diambil |
+| Kenapa lebih baik dari grup WhatsApp? | Data terpusat, terstruktur, terverifikasi KTM & Admin, ciri rahasia terjaga, memiliki status, riwayat pengembalian/berita acara, serta audit log |
 
 ---
 
@@ -30,27 +31,27 @@ Mahasiswa dapat membuat laporan kehilangan melalui website setelah akun dan KTM-
 | Laporan lama sulit dicari | Database MySQL/MariaDB terpusat |
 | Format informasi tidak seragam | Form laporan baku (kategori, warna, merk, gedung, lokasi, ruang kelas, ciri khusus) |
 | Siapa saja bisa posting (rawan laporan palsu) | Registrasi wajib upload KTM + verifikasi akun dan laporan oleh Admin |
-| Barang temuan tidak jelas keberadaannya | Barang temuan wajib diserahkan ke Petugas/Admin |
-| Tidak ada status yang jelas | Sistem status terstruktur (`PENDING`, `ACTIVE`, `FOUND`, `RETURNED`, `REJECTED`, `EXPIRED`) |
-| Tidak ada batas waktu laporan | Laporan otomatis `EXPIRED` setelah 3 hari sejak disetujui |
-| Admin sulit memantau laporan | Dashboard Admin & Petugas dilengkapi grafik statistik dan antrean verifikasi |
-| Sulit mencocokkan barang hilang dan temuan | Fitur pencocokan (`matches`) dan chat langsung Mahasiswa–Admin |
-| Tidak ada bukti riwayat pengembalian | Sistem menyimpan berita acara 5 checklist verifikasi, data/foto pengambil, dan `audit_logs` |
+| Ciri rahasia barang terbaca orang lain | Deskripsi ciri khusus & NIM disembunyikan dari publik/non-pemilik |
+| Barang temuan tidak jelas keberadaannya | Diserahkan ke Petugas/Admin, ada status posisi fisik (`AT_PETUGAS`/`AT_ADMIN`) & kode rak/loker |
+| Tidak ada status & batas waktu jelas | Status terstruktur (`PENDING`, `ACTIVE`, `FOUND`, `RETURNED`, `REJECTED`, `EXPIRED`, `ARCHIVED`) |
+| Tidak ada kepastian barang temuan lama | Retensi otomatis **30 hari** → `ARCHIVED` |
+| Sulit mencocokkan atau membatalkan klaim | Fitur pencocokan (`matches`), **batalkan match** bila verifikasi gagal, dan **klaim langsung** |
+| Tidak ada bukti riwayat pengembalian | 5 checklist verifikasi, data/foto pengambil, **cetak Berita Acara PDF**, dan `audit_logs` |
 
 ---
 
 ## 3. Aturan Utama Sistem
 
-1. Sistem memiliki **3 role**, yaitu **User (Mahasiswa)**, **Petugas**, dan **Admin**.
-2. Mahasiswa yang mendaftar wajib mengunggah **Foto KTM** dan menunggu verifikasi Admin (`PENDING → ACTIVE`) sebelum dapat menggunakan layanan.
-3. User/Mahasiswa hanya dapat melihat informasi Lost & Found, membuat laporan kehilangan, dan berinteraksi melalui fitur chat dengan Admin.
-4. User **tidak dapat mengunggah barang temuan** secara langsung.
-5. Mahasiswa yang menemukan barang wajib menyerahkan barang kepada **Petugas atau Admin**.
-6. Petugas dapat menerima, mencatat, dan mengunggah foto barang temuan ke sistem.
-7. Barang temuan yang diinput Petugas harus mendapatkan **ACC Admin** (`PENDING_APPROVAL → APPROVED`) sebelum tampil di forum.
-8. Admin dapat menerima dan menginput barang temuan secara langsung.
-9. Laporan kehilangan dari User harus mendapatkan **ACC Admin** (`PENDING → ACTIVE`) sebelum tampil di forum, dan aktif maksimal **3 hari**.
-10. Barang hanya boleh diserahkan kepada pemilik setelah Admin melakukan **verifikasi kepemilikan** (5 checklist verifikasi + data dan dokumentasi pengambil).
+1. Sistem memiliki **3 role**: **User (Mahasiswa)**, **Petugas**, dan **Admin**.
+2. Mahasiswa yang mendaftar wajib mengunggah **Foto KTM** dan menunggu verifikasi Admin (`PENDING → ACTIVE`) sebelum dapat login.
+3. User **tidak dapat mengunggah barang temuan** secara langsung; barang temuan wajib diserahkan kepada **Petugas atau Admin**.
+4. Barang temuan yang diinput **Petugas** berstatus `PENDING_APPROVAL` (`AT_PETUGAS`) sampai di-ACC Admin (`APPROVED`) dan dikonfirmasi serah terima fisiknya (`AT_ADMIN`) beserta kode rak/loker.
+5. Barang temuan yang diinput **Admin** langsung berstatus `APPROVED` (`AT_ADMIN`).
+6. Setiap penolakan akun, laporan kehilangan, atau barang temuan **wajib menyertakan alasan penolakan (`rejected_reason`)**.
+7. Laporan kehilangan aktif maksimal **3 hari** (`expired_at = approved_at + 3 hari`), otomatis berubah ke `EXPIRED`, dan dapat diperpanjang +3 hari hingga **2 kali** oleh pemilik atau Admin.
+8. Barang temuan `APPROVED` yang tidak diambil lebih dari **30 hari** otomatis diarsipkan (`ARCHIVED`).
+9. Pengembalian barang (baik dari hasil pencocokan maupun **klaim langsung** tanpa laporan kehilangan) wajib lolos seluruh **5 checklist verifikasi** + data & dokumentasi pengambil, dan dapat dicetak sebagai **Berita Acara Serah Terima (PDF)**.
+10. Jika verifikasi kepemilikan **gagal**, Admin dapat membatalkan match (**Verifikasi Gagal**): barang temuan kembali `APPROVED`, laporan kembali `ACTIVE`/`EXPIRED`, dan insiden tercatat di `audit_logs`.
 
 ---
 
@@ -58,220 +59,185 @@ Mahasiswa dapat membuat laporan kehilangan melalui website setelah akun dan KTM-
 
 | Role | Hak Akses & Fitur Utama |
 |---|---|
-| **User (Mahasiswa)** | Registrasi akun & upload foto KTM, login & reset password via OTP email, membuat laporan barang hilang, melihat daftar & status laporan pribadi, melihat forum barang (cari & filter), melihat detail laporan, serta chat dengan Admin. |
-| **Petugas** | Login staf, melihat dashboard petugas, menerima & menginput data barang temuan, mengunggah foto barang temuan (menunggu ACC Admin), melihat riwayat barang temuan yang diterima, serta melihat forum barang. |
-| **Admin** | Login staf, dashboard statistik & antrean, verifikasi akun mahasiswa & foto KTM (`ACC`/`Tolak`), verifikasi laporan barang hilang masuk (`ACC`/`Tolak`), verifikasi barang temuan dari petugas (`ACC`/`Tolak`), input barang temuan secara langsung, pencocokan barang hilang & temuan (`matches`), chat dengan mahasiswa, validasi pengambilan & pengembalian barang (`returns`), kelola pengguna, serta audit log sistem. |
+| **User (Mahasiswa)** | Registrasi akun & upload foto KTM, login & reset password via OTP email, membuat laporan barang hilang (tanggal default hari ini), memperpanjang laporan `EXPIRED` (maks. 2×), melihat alasan bila ditolak, melihat forum publik (cari & filter), serta chat dengan Admin. |
+| **Petugas** | Login staf, dashboard petugas, menerima & menginput data barang temuan + data penemu opsional (posisi fisik `AT_PETUGAS`), mengunggah foto barang temuan (menunggu ACC Admin), melihat riwayat barang diterima beserta posisi fisik & alasan penolakan jika ditolak, serta forum barang. |
+| **Admin** | Login staf, dashboard statistik & antrean, verifikasi akun KTM, ACC/tolak laporan hilang & barang temuan (wajib alasan), konfirmasi serah terima fisik & kode rak/loker, input barang temuan langsung, pencocokan barang & pembatalan match (`unmatch`), **klaim langsung barang temuan**, verifikasi 5 checklist & **cetak Berita Acara PDF**, arsip barang >30 hari, chat mahasiswa, data master, serta audit log. |
 
 ---
 
-## 5. Flowchart Sistem
+## 5. Flowchart Sistem (v2)
 
-Berikut adalah diagram alur kerja lengkap sistem **Lost & Found Terintegrasi Kampus** yang mencakup alur laporan kehilangan, pengelolaan barang temuan oleh Petugas/Admin, proses pencocokan, hingga verifikasi kepemilikan dan pengembalian barang:
+Berikut adalah diagram alur kerja lengkap sistem **Lost & Found Terintegrasi Kampus (v2)** yang mencakup registrasi & verifikasi KTM, alur laporan kehilangan (+ perpanjangan), barang temuan & serah terima fisik, pencocokan/klaim langsung, retensi 30 hari, pembatalan match, hingga cetak Berita Acara Serah Terima:
 
 <p align="center">
-  <img src="docs/flowchart.png" alt="Flowchart Sistem Lost & Found Terintegrasi Kampus" width="720" />
+  <img src="docs/flowchart.png" alt="Flowchart Sistem Lost & Found Terintegrasi Kampus (v2)" width="760" />
 </p>
 
-> File sumber diagram tersedia di repository ini: [`flow.pdf`](flow.pdf) dan [`Flowchart_LostAndFound (1).drawio`](Flowchart_LostAndFound%20(1).drawio).
+> File sumber diagram vektor PDF tersedia di repository ini: [`flow.pdf`](flow.pdf).
 
-### Penjelasan Singkat Alur Flowchart
+### Ringkasan Alur Flowchart
 
-1. **Alur Laporan Kehilangan (Sisi Kiri)**
-   - User membuka website, memilih aktivitas **Laporan Kehilangan**, lalu mengisi form laporan kehilangan.
-   - Laporan masuk dengan status **`PENDING`** dan diperiksa oleh Admin.
-   - Jika ditolak → status menjadi **`REJECTED`** dan selesai.
-   - Jika disetujui → status menjadi **`ACTIVE`** dan laporan tampil di forum selama maksimal **3 hari**.
-   - Jika dalam 3 hari barang tidak ditemukan → status otomatis menjadi **`EXPIRED`** dan selesai.
-   - Jika barang ditemukan dalam 3 hari → Admin menerima barang temuan dan melanjutkan ke proses pencocokan.
-
-2. **Alur Barang Temuan (Sisi Kanan)**
-   - Mahasiswa yang menemukan barang menyerahkannya ke pihak kampus (**Admin** atau **Petugas**).
-   - Jika diserahkan ke **Petugas**: Petugas menerima barang, menginput data & mengunggah foto barang, lalu status **Menunggu ACC Admin**.
-   - Jika diserahkan ke **Admin**: Admin menerima dan menginput data barang secara langsung.
-   - Admin memverifikasi barang temuan:
-     - Jika ditolak → status menjadi **`REJECTED`** dan selesai.
-     - Jika disetujui → barang temuan berstatus **`APPROVED`** dan tampil di forum.
-
-3. **Alur Pencocokan & Pengembalian (Bagian Bawah)**
-   - Admin mencocokkan barang temuan dengan laporan kehilangan yang ada.
-   - Jika **belum cocok** → barang disimpan oleh Admin sambil menunggu laporan kehilangan yang sesuai, lalu dicocokkan kembali saat ada laporan baru.
-   - Jika **cocok** → Admin menghubungi User (via chat) untuk melakukan **verifikasi kepemilikan**.
-   - Jika kepemilikan **tidak valid** → barang tetap disimpan oleh Admin.
-   - Jika kepemilikan **valid** → barang dikembalikan kepada pemilik dan status berubah menjadi **`RETURNED`**.
+1. **Autentikasi & Registrasi KTM** — User baru wajib mendaftar dengan foto KTM (`PENDING`) → Admin memverifikasi (ditolak + alasan atau `ACTIVE`) → Login menggunakan JWT.
+2. **Alur 1: Laporan Barang Hilang** — Form laporan (tgl default hari ini) → `PENDING` → Verifikasi Admin (ditolak + alasan → `REJECTED`; ACC → `ACTIVE` selama 3 hari, ciri rahasia disembunyikan dari publik) → Bila lewat 3 hari menjadi `EXPIRED`, dapat diperpanjang +3 hari maks. **2×**.
+3. **Alur 2: Barang Temuan** — Mahasiswa menyerahkan barang ke:
+   - **Admin**: Input barang + kode rak/loker → langsung **`APPROVED` (`AT_ADMIN`)**.
+   - **Petugas**: Input barang + data penemu opsional → `PENDING_APPROVAL` (`AT_PETUGAS`) → Admin verifikasi, ACC & terima fisik + kode rak (ditolak + alasan → `REJECTED`; disetujui → **`APPROVED` / `AT_ADMIN`**).
+4. **Alur 3: Pencocokan, Klaim Langsung, Retensi 30 Hari, & Pengembalian** — Admin mencocokkan laporan atau memproses klaim langsung pemilik. Bila belum cocok/diklaim, barang disimpan di rak Admin dan diarsipkan (`ARCHIVED`) jika >30 hari. Bila cocok/diklaim → chat & verifikasi 5 checklist + foto pengambil:
+   - **Tidak valid**: Batalkan match (`unmatch`), barang kembali `APPROVED`, laporan kembali `ACTIVE`/`EXPIRED`, tercatat di `audit_logs`.
+   - **Valid**: Serahkan barang, **cetak Berita Acara Serah Terima (PDF)**, status menjadi **`RETURNED`**.
 
 ---
 
 ## 6. Contoh Skenario
 
-### Kasus: Dompet Kulit Hitam
-
+### A. Skenario Normal (Laporan Hilang & Barang Temuan)
 Rina kehilangan dompet kulit hitam merk Eiger di Gedung A - Ruang Kelas 305.
+1. Rina login dan membuat laporan kehilangan (`PENDING`).
+2. Admin menyetujui laporan (`ACTIVE`, aktif 3 hari; ciri rahasia hanya tampil ke Rina & Admin).
+3. Dimas menemukan dompet dan menyerahkannya kepada **Petugas** (data penemu dicatat opsional).
+4. Petugas mencatat & mengunggah foto (`PENDING_APPROVAL`, posisi `AT_PETUGAS`).
+5. Admin menerima barang fisik di kantor (`AT_ADMIN`), mengisi kode rak `Rak A-03`, dan ACC (`APPROVED`).
+6. Admin mencocokkan laporan Rina dengan temuan tersebut (`FOUND` / `MATCHED`).
+7. Admin menghubungi Rina via chat, memverifikasi 5 checklist + data/foto pengambil, lalu menyerahkan barang dan mencetak **Berita Acara Serah Terima (PDF)** (`RETURNED`).
 
-1. Rina login dan membuat laporan kehilangan melalui website.
-2. Status laporan menjadi `PENDING`.
-3. Admin memeriksa dan menyetujui laporan tersebut.
-4. Status berubah menjadi `ACTIVE` dan laporan tampil di forum selama maksimal 3 hari.
-5. Dimas menemukan dompet tersebut di area gedung, lalu menyerahkannya kepada **Petugas**.
-6. Petugas mencatat detail dan mengunggah foto dompet ke sistem (`PENDING_APPROVAL`).
-7. Admin memeriksa dan melakukan ACC (`APPROVED`), sehingga barang temuan tampil di forum.
-8. Admin mencocokkan barang temuan dengan laporan kehilangan milik Rina (`MATCHED` / `FOUND`).
-9. Admin menghubungi Rina melalui fitur chat di website.
-10. Rina datang ke kampus membawa identitas/bukti kepemilikan.
-11. Admin memverifikasi kepemilikan (5 checklist verifikasi + data & foto pengambil).
-12. Dompet dikembalikan kepada Rina dan status menjadi `RETURNED`.
-
-*(Jika Dimas menyerahkan barang langsung kepada Admin, Admin dapat langsung menginput dan memverifikasi barang tersebut tanpa melalui Petugas.)*
+### B. Skenario Klaim Langsung (Tanpa Laporan Hilang)
+Budi kehilangan tumbler namun belum membuat laporan. Ia melihat tumblernya sudah tampil di forum barang temuan (`APPROVED`), menghubungi Admin via chat, datang untuk verifikasi 5 checklist, dan Admin langsung menyerahkannya lewat menu **Pengembalian → Klaim Langsung Barang Temuan** (`RETURNED`).
 
 ---
 
-## 7. Fitur Utama
-
-### 7.1 Registrasi, Login, & Reset Password
-- **Registrasi Mahasiswa** membutuhkan: Nama Lengkap, NIM (unik, 5–15 digit), Email (untuk pemulihan password), Program Studi (tervalidasi di backend), Foto KTM (disimpan di database untuk verifikasi Admin), dan Password (di-hash menggunakan `bcryptjs`).
-- **Verifikasi Akun (Cara B)**: Akun mahasiswa baru berstatus `PENDING` hingga disetujui (`ACTIVE`) atau ditolak (`REJECTED`) oleh Admin.
-- **Autentikasi**: Menggunakan JWT (`jsonwebtoken`) dan proteksi rate limiting (`express-rate-limit`).
-- **Lupa Password**: Mendukung reset password menggunakan token OTP yang dikirim via email (`nodemailer`) dengan batas percobaan maksimal 5 kali.
-
-### 7.2 Laporan Barang Hilang
-Field laporan meliputi: Nama Barang, Kategori, Warna, Merk (opsional), Gedung (`Gedung A` / `Gedung B`), Lokasi Spesifik, Nomor Ruang Kelas (opsional), Tanggal Kehilangan, Deskripsi / Ciri Khusus, dan Foto Barang (opsional). Laporan baru otomatis berstatus `PENDING`.
-
-### 7.3 Verifikasi Laporan & Masa Aktif (3 Hari)
-- **Ditolak**: `PENDING → REJECTED` (tidak tampil di forum).
-- **Disetujui**: `PENDING → ACTIVE` (tampil di forum selama 3 hari: `expired_at = approved_at + 3 hari`).
-- **Kedaluwarsa**: Jika melewati 3 hari tanpa kecocokan, status menjadi `EXPIRED` dan tetap tersimpan sebagai riwayat.
-
-### 7.4 Pengelolaan Barang Temuan
-Mahasiswa tidak memiliki fitur upload barang temuan. Barang diserahkan kepada:
-- **Petugas**: Terima barang → Input data & upload foto → `PENDING_APPROVAL` → Verifikasi & ACC Admin → `APPROVED`.
-- **Admin**: Terima barang → Input data & verifikasi langsung → `APPROVED`.
-
-### 7.5 Forum, Pencarian, & Filter
-Menyediakan tampilan forum publik untuk barang hilang dan barang temuan dengan fitur pencarian berdasarkan nama barang, merk, dan deskripsi, serta filter berdasarkan kategori, gedung/lokasi, tanggal, dan status.
-
-### 7.6 Pencocokan Barang, Chat, & Validasi Pengembalian
-- **Pencocokan (`matches`)**: Admin menghubungkan laporan kehilangan dengan barang temuan yang sesuai.
-- **Chat (`messages`)**: Komunikasi langsung antara Mahasiswa dan Admin terkait laporan kehilangan dan jadwal pengambilan barang.
-- **Validasi Pengambilan (`returns`)**: Sebelum barang diserahkan, Admin wajib melengkapi **5 checklist verifikasi** (ciri khusus, isi barang, bukti kepemilikan, identitas sesuai NIM, berita acara ditandatangani) serta mencatat data pengambil (nama, NIM, prodi, nomor HP, foto KTM, foto struk opsional, dan foto diri pengambil).
-- **Audit Log (`audit_logs`)**: Mencatat riwayat aksi penting seperti verifikasi registrasi, ACC laporan, pencocokan, dan pengembalian.
-
----
-
-## 8. Status Sistem
+## 7. Status Sistem
 
 ### Status Laporan Kehilangan (`lost_reports`)
 
-| Status | Arti | Terjadi Saat |
-|---|---|---|
-| `PENDING` | Menunggu verifikasi | Mahasiswa mengirim laporan kehilangan |
-| `REJECTED` | Ditolak | Admin menolak laporan |
-| `ACTIVE` | Aktif di forum | Admin menyetujui laporan (maks. 3 hari) |
-| `FOUND` | Barang ditemukan | Admin mencocokkan laporan dengan barang temuan |
-| `RETURNED` | Barang dikembalikan | Pemilik terverifikasi dan barang sudah diserahkan |
-| `EXPIRED` | Masa aktif berakhir | Melewati 3 hari tanpa kecocokan |
+| Status | Arti |
+|---|---|
+| `PENDING` | Menunggu verifikasi Admin |
+| `REJECTED` | Ditolak Admin (disertai `rejected_reason`) |
+| `ACTIVE` | Aktif di forum (3 hari, dapat diperpanjang maks. 2×) |
+| `FOUND` | Sudah dicocokkan dengan barang temuan |
+| `RETURNED` | Sudah dikembalikan ke pemilik |
+| `EXPIRED` | Masa aktif 3 hari berakhir tanpa kecocokan |
 
 ### Status Barang Temuan (`found_items`)
 
 | Status | Arti |
 |---|---|
 | `PENDING_APPROVAL` | Diinput Petugas, menunggu ACC Admin |
-| `APPROVED` | Disetujui Admin dan tampil di forum |
+| `APPROVED` | Disetujui Admin & tampil di forum |
 | `MATCHED` | Sudah dicocokkan dengan laporan kehilangan |
 | `RETURNED` | Sudah dikembalikan ke pemilik |
-| `REJECTED` | Ditolak oleh Admin |
+| `REJECTED` | Ditolak Admin (disertai `rejected_reason`) |
+| `ARCHIVED` | Diarsipkan (tidak diambil >30 hari / arsip manual Admin) |
 
 ---
 
-## 9. Desain Database
+## 8. Desain Database
 
-Struktur database didefinisikan secara terpusat di [`database/database.sql`](database/database.sql) dengan nama database `lost_and_found_kampus` (kompatibel dengan MySQL / MariaDB):
+Skema terpusat di [`database/database.sql`](database/database.sql) (database `lost_and_found_kampus`, kompatibel MySQL/MariaDB):
 
-| Tabel | Fungsi | Kolom Utama |
+| Tabel | Fungsi | Kolom Baru / Utama |
 |---|---|---|
-| `users` | Akun Mahasiswa, Petugas, dan Admin | `id`, `name`, `nim`, `email`, `prodi`, `username`, `password_hash`, `role`, `verification_status`, `ktm_photo`, `rejected_reason`, `verified_by_id`, `verified_at`, `created_at` |
-| `password_reset_tokens` | Token OTP reset password via email | `id`, `user_id`, `token_hash`, `expires_at`, `used_at`, `attempts`, `created_at` |
-| `categories` | Master kategori barang | `id`, `name`, `created_at` |
-| `lost_reports` | Laporan barang hilang mahasiswa | `id`, `user_id`, `category_id`, `item_name`, `color`, `brand`, `building`, `lost_location`, `classroom_number`, `lost_date`, `description`, `photo`, `status`, `approved_at`, `expired_at`, `created_at` |
-| `found_items` | Barang temuan dari Petugas/Admin | `id`, `category_id`, `item_name`, `color`, `brand`, `building`, `found_location`, `classroom_number`, `found_date`, `description`, `photo`, `status`, `received_by_id`, `received_by_name`, `approved_by_id`, `approved_at`, `created_at` |
-| `matches` | Pencocokan laporan hilang & barang temuan | `id`, `lost_report_id`, `found_item_id`, `matched_by_id`, `matched_at`, `notes` |
-| `returns` | Berita acara & validasi pengembalian barang | `id`, `lost_report_id`, `found_item_id`, `user_id`, `verified_by_id`, `returned_at`, `check_1_details`..`check_5_signed`, `notes`, `taker_name`, `taker_nim`, `taker_prodi`, `taker_phone`, `taker_photo`, `taker_receipt`, `taker_selfie` |
-| `messages` | Pesan chat antara Mahasiswa dan Admin | `id`, `user_id`, `sender_role`, `sender_id`, `report_id`, `message`, `is_read`, `created_at` |
-| `audit_logs` | Riwayat log aktivitas sistem | `id`, `actor_id`, `action`, `target_type`, `target_id`, `detail`, `created_at` |
+| `users` | Akun Mahasiswa, Petugas, Admin | `id`, `name`, `nim`, `email`, `prodi`, `username`, `password_hash`, `role`, `verification_status`, `ktm_photo`, `rejected_reason`, `verified_by_id`, `verified_at` |
+| `password_reset_tokens` | Token OTP reset password | `id`, `user_id`, `token_hash`, `expires_at`, `used_at`, `attempts` |
+| `categories` | Master kategori barang | `id`, `name` |
+| `lost_reports` | Laporan barang hilang | `id`, `user_id`, `category_id`, `item_name`, `color`, `brand`, `building`, `lost_location`, `classroom_number`, `lost_date`, `description`, `photo`, `status`, `rejected_reason`, `extension_count`, `approved_at`, `expired_at` |
+| `found_items` | Barang temuan | `id`, `category_id`, `item_name`, `color`, `brand`, `building`, `found_location`, `classroom_number`, `found_date`, `description`, `photo`, `status`, `finder_name`, `finder_contact`, `storage_location`, `handover_status`, `rejected_reason`, `archived_at`, `received_by_id`, `received_by_name`, `approved_by_id`, `approved_at` |
+| `matches` | Pencocokan laporan & temuan | `id`, `lost_report_id`, `found_item_id`, `matched_by_id`, `matched_at`, `notes` |
+| `returns` | Berita acara pengembalian | `id`, `lost_report_id` *(nullable)*, `found_item_id`, `user_id` *(nullable)*, `verified_by_id`, `returned_at`, `check_1_details`..`check_5_signed`, `notes`, `taker_name`, `taker_nim`, `taker_prodi`, `taker_phone`, `taker_photo`, `taker_receipt`, `taker_selfie` |
+| `messages` | Chat Mahasiswa–Admin | `id`, `user_id`, `sender_role`, `sender_id`, `report_id`, `message`, `is_read`, `created_at` |
+| `audit_logs` | Log aktivitas & audit sistem | `id`, `actor_id`, `action`, `target_type`, `target_id`, `detail`, `created_at` |
+
+> Untuk database lama yang sudah memiliki data, jalankan migrasi idempoten: `node backend/migrate-workflow-v2.js`.
 
 ---
 
-## 10. Tech Stack
+## 9. Ringkasan Endpoint API Utama
+
+| Method & Endpoint | Akses | Keterangan |
+|---|---|---|
+| `GET /api/stats` | Publik | Statistik agregat beranda (tanpa PII) |
+| `GET /api/reports` | Opsional Auth | Daftar laporan (publik hanya lihat forum & ciri rahasia disembunyikan); dukung `?page=&limit=` dan `?exclude_photos=1` |
+| `POST /api/reports` | User | Buat laporan kehilangan baru |
+| `PATCH /api/reports/:id/approve` | Admin | ACC / tolak laporan (tolak wajib `reason`) |
+| `PATCH /api/reports/:id/extend` | User / Admin | Perpanjang masa aktif +3 hari (maks. 2×) |
+| `GET /api/found` | Opsional Auth | Daftar barang temuan (auto-archive >30 hari); kontak penemu hanya untuk staf |
+| `POST /api/found` | Petugas / Admin | Catat barang temuan (+ penemu opsional & kode rak) |
+| `PATCH /api/found/:id/approve` | Admin | ACC / tolak barang temuan (tolak wajib `reason`) |
+| `PATCH /api/found/:id/handover` | Admin | Konfirmasi serah terima fisik `AT_PETUGAS → AT_ADMIN` + kode rak |
+| `PATCH /api/found/:id/archive` | Admin | Arsipkan barang temuan `APPROVED → ARCHIVED` |
+| `POST /api/matches` | Admin | Cocokkan `ACTIVE` + `APPROVED` secara transaksional |
+| `POST /api/matches/unmatch` | Admin | Batalkan match (verifikasi gagal) + catat audit log |
+| `GET /api/returns` | Admin | Riwayat pengembalian (filter `?lost_report_id=` / `?found_item_id=`) |
+| `POST /api/returns` | Admin | Pengembalian hasil match **atau** klaim langsung (wajib 5 checklist `true`) |
+| `GET /api/messages` | User / Admin | Chat Mahasiswa–Admin (Petugas ditolak `403`) |
+
+---
+
+## 10. Tech Stack & Struktur Proyek
 
 | Lapisan | Teknologi |
 |---|---|
 | **Frontend** | HTML5, CSS3 (Modular CSS), Vanilla JavaScript (SPA Modular), GSAP + ScrollTrigger |
 | **Backend** | Node.js, Express.js (`bcryptjs`, `jsonwebtoken`, `express-validator`, `express-rate-limit`, `multer`, `nodemailer`, `cors`, `dotenv`) |
 | **Database** | MySQL / MariaDB (`mysql2`) |
+| **Testing** | Node.js built-in test runner (`node --test`) |
 | **Deployment** | Vercel (`vercel.json`) |
-| **Version Control** | Git, GitHub |
-
----
-
-## 11. Struktur Proyek
 
 ```text
 .
 ├── backend/
-│   ├── config/          # Konfigurasi koneksi DB (db.js) & daftar prodi (prodi.js)
-│   ├── middleware/      # Autentikasi JWT, rate limiting, dan upload KTM
-│   ├── routes/          # Endpoint API (auth, users, reports, found, matches, returns, messages, categories, prodi, deletes, uploads)
-│   ├── utils/           # Helper audit log, sanitasi user, dan error handler
-│   ├── app.js           # Perakitan aplikasi Express.js
-│   ├── server.js        # Entry point server (default port 5000)
-│   └── package.json     # Dependensi & script backend
+│   ├── config/          # Koneksi DB (DB_MODE=local/cloud) & daftar prodi
+│   ├── middleware/      # JWT auth (requireAuth, optionalAuth), rate limiter, upload KTM
+│   ├── routes/          # API routes (auth, stats, reports, found, matches, returns, messages, users, categories, prodi, deletes, uploads)
+│   ├── tests/           # Automated backend tests (api.test.js)
+│   ├── utils/           # Audit log, auto-expire/archive, sanitized error & pagination helpers
+│   ├── .env.example     # Template variabel environment
+│   ├── migrate-workflow-v2.js  # Migrasi idempoten ke skema v2
+│   ├── app.js           # Konfigurasi Express & CORS allowlist
+│   └── server.js        # Entry point server (default port 5000)
 ├── database/
-│   └── database.sql     # Skema database (9 tabel) + data seeder awal
+│   └── database.sql     # Skema database lengkap (9 tabel) + seeder awal
 ├── docs/
-│   └── flowchart.png    # Gambar flowchart sistem (hasil ekspor dari flow.pdf)
-├── frontend/
-│   ├── assets/          # Logo & aset statis
-│   ├── css/             # Stylesheet modular (auth, layout, components, chat, theme, dashboard)
-│   ├── js/              # Script SPA modular (config, store, api, router, auth, reports, found-match, chat, admin, dashboard, motion)
-│   └── index.html       # Halaman utama aplikasi web
-├── flow.pdf             # Dokumen PDF flowchart sistem
-├── Flowchart_LostAndFound (1).drawio  # File sumber diagram draw.io
-├── vercel.json          # Konfigurasi routing deployment Vercel
-├── package.json         # Dependensi root (untuk deployment Vercel)
+│   └── flowchart.png    # Gambar flowchart sistem v2 (hasil ekspor dari flow.pdf)
+├── frontend/            # Aplikasi SPA (HTML, modular CSS, modular JS)
+├── flow.pdf             # Flowchart vektor PDF (v2)
+├── vercel.json          # Routing deployment Vercel
+├── package.json         # Dependensi root (untuk Vercel)
 └── readme.md            # Dokumentasi proyek
 ```
 
 ---
 
-## 12. Cara Menjalankan Secara Lokal
+## 11. Cara Menjalankan Secara Lokal & Testing
 
 ### Prasyarat
 - **Node.js** (v18+ direkomendasikan)
-- **MySQL / MariaDB** (bisa menggunakan Laragon, XAMPP, atau MySQL Server)
+- **MySQL / MariaDB** (Laragon, XAMPP, atau Cloud MySQL)
 
-### Langkah Instalasi
-
+### Langkah Menjalankan
 1. **Clone repository**
    ```bash
    git clone https://github.com/Nazwa-Wijaya/rekayasaPerangkataLunak.git
    cd rekayasaPerangkataLunak
    ```
-
 2. **Import database**
-   - Jalankan MySQL/MariaDB.
-   - Import file [`database/database.sql`](database/database.sql) melalui phpMyAdmin, HeidiSQL, atau CLI MySQL. Database `lost_and_found_kampus` beserta data seeder awal akan otomatis dibuat.
-
-3. **Konfigurasi environment backend**
-   - Buat/sesuaikan file `backend/.env` dengan kredensial database, `JWT_SECRET`, dan konfigurasi SMTP email (opsional untuk reset password).
-
+   - Import [`database/database.sql`](database/database.sql) ke MySQL/MariaDB.
+   - *(Jika memakai database lama, jalankan `node backend/migrate-workflow-v2.js`.)*
+3. **Konfigurasi environment**
+   - Salin [`backend/.env.example`](backend/.env.example) menjadi `backend/.env`.
+   - Atur `DB_MODE=local` untuk memakai `LOCAL_DB_*` (Laragon/XAMPP), atau `DB_MODE=cloud` untuk memakai `DB_*` (cloud/Aiven).
 4. **Install dependensi & jalankan server**
    ```bash
    cd backend
    npm install
    npm start
    ```
-   *(Untuk mode development dengan auto-reload, gunakan `npm run dev`.)*
-
-5. **Buka aplikasi di browser**
-   - Akses `http://localhost:5000` (atau `http://localhost:5000/index.html`).
+   Akses aplikasi di `http://localhost:5000`.
+5. **Menjalankan automated test**
+   ```bash
+   cd backend
+   npm test
+   ```
 
 ### Akun Demo (Data Seeder)
 
@@ -283,26 +249,12 @@ Struktur database didefinisikan secara terpusat di [`database/database.sql`](dat
 
 ---
 
-## 13. FAQ / Tanya Jawab Presentasi
-
-- **Kenapa mahasiswa tidak bisa upload barang temuan?**
-  Agar barang temuan tidak sembarangan dipublikasikan dan keberadaan fisiknya dipastikan berada di bawah pengelolaan pihak kampus (Petugas/Admin).
-- **Kenapa ada role Petugas selain Admin?**
-  Membantu menerima dan mencatat barang temuan di lapangan sehingga operasional tidak menumpuk pada Admin saja, sementara kontrol publikasi (ACC) tetap terpusat di Admin.
-- **Bagaimana cara mencegah laporan palsu?**
-  Melalui verifikasi registrasi akun menggunakan Foto KTM oleh Admin serta persetujuan Admin sebelum laporan kehilangan tampil di forum.
-- **Apa yang terjadi setelah laporan aktif selama 3 hari?**
-  Laporan yang belum menemukan kecocokan otomatis berubah status menjadi `EXPIRED` dan tetap tersimpan sebagai riwayat.
-
----
-
-## 14. Informasi Project
+## 12. Informasi Project
 
 | Informasi | Detail |
 |---|---|
 | **Nama** | Lost & Found Terintegrasi Kampus |
 | **Platform** | Web-based (SPA) |
-| **Target Pengguna** | Mahasiswa, Petugas, dan Admin Kampus |
 | **Role** | `user`, `petugas`, `admin` |
 | **Backend** | Node.js & Express.js |
 | **Frontend** | HTML5, CSS3, Vanilla JavaScript, GSAP |

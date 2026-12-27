@@ -45,14 +45,19 @@ async function render() {
 }
 
 function beranda() {
-  const activeReports = DB.reports.filter(
-    (r) => r.status === "ACTIVE" || r.status === "FOUND",
-  ).length;
-  const officialFound = DB.found.filter(
-    (f) => f.status === "APPROVED" || f.status === "MATCHED",
-  ).length;
-  const waiting = DB.reports.filter((r) => r.status === "PENDING").length;
-  const returned = DB.reports.filter((r) => r.status === "RETURNED").length;
+  const st = DB.stats;
+  const activeReports = st
+    ? Number(st.activeReports || 0)
+    : DB.reports.filter((r) => r.status === "ACTIVE" || r.status === "FOUND").length;
+  const officialFound = st
+    ? Number(st.officialFound || 0)
+    : DB.found.filter((f) => f.status === "APPROVED" || f.status === "MATCHED").length;
+  const waiting = st
+    ? Number(st.pendingReports || 0)
+    : DB.reports.filter((r) => r.status === "PENDING").length;
+  const returned = st
+    ? Number(st.returnedTotal || 0)
+    : DB.reports.filter((r) => r.status === "RETURNED").length;
 
   $("#root").innerHTML = `
     <header class="public-header">

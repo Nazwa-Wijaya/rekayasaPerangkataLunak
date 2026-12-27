@@ -29,7 +29,7 @@ V.lapor = function () {
         </div>
         <div class="f">
           <label>Tanggal perkiraan hilang <span style="color:var(--err)">*</span></label>
-          <input type="date" name="d" required value="2026-09-30">
+          <input type="date" name="d" required value="${new Date().toISOString().slice(0, 10)}">
         </div>
         <div class="f">
           <label>Gedung <span style="color:var(--err)">*</span></label>
@@ -82,10 +82,11 @@ V.saya = function () {
               </td>
               <td>${esc(r.loc)}</td>
               <td>${fmt(r.date)}</td>
-              <td>${badge(r.status)}</td>
+              <td>${badge(r.status)}${r.status === "REJECTED" && r.rejected_reason ? `<div class="meta" style="color:var(--err);margin-top:4px">Alasan: ${esc(r.rejected_reason)}</div>` : ""}${r.status === "EXPIRED" ? `<div class="meta" style="margin-top:4px">Perpanjangan: ${r.extension_count || 0}/2</div>` : ""}</td>
               <td>
                 <div class="act">
                   <button class="btn ghost sm detail-action" onclick="detail(${r.id})">Detail</button>
+                  ${r.status === "EXPIRED" && (r.extension_count || 0) < 2 ? `<button class="btn sm" onclick="extendReport(${r.id})">Perpanjang +3 Hari</button>` : ""}
                   <button class="btn sm" onclick="chatAbout(${r.id})" title="Chat dengan admin mengenai laporan ini">Chat Admin</button>
                 </div>
               </td>
@@ -159,18 +160,41 @@ async function deleteReport(id) {
   render();
 }
 
-async function takerInfoHtml(reportId) {
+async function extendReport(id) {
   try {
-    const r = await API.req(`/api/returns?lost_report_id=${reportId}`);
+    const res = await API.req(`/api/reports/${id}/extend`, { method: "PATCH" });
+    toast(res.message || "Masa aktif laporan diperpanjang +3 hari.");
+    await refreshStore();
+  } catch (e) {
+    return toast(e.message);
+  }
+  closeDlg();
+  app();
+}
+
+window._returnCache = window._returnCache || {};
+
+async function takerInfoHtml(reportId, foundId = null) {
+  try {
+    const qs = reportId
+      ? `lost_report_id=${encodeURIComponent(reportId)}`
+      : `found_item_id=${encodeURIComponent(foundId)}`;
+    const r = await API.req(`/api/returns?${qs}`);
     const t = (r.data || [])[0];
     if (!t) return "";
+    window._returnCache[t.id] = t;
     return `
-    <h3 class="t" style="margin:16px 0 8px">Data Pengambil Barang</h3>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 8px">
+      <h3 class="t" style="margin:0">Data Pengambil Barang</h3>
+      <button type="button" class="btn sm ghost" onclick="printBeritaAcara(${t.id})">Cetak Berita Acara (PDF)</button>
+    </div>
     <dl class="dl">
       <dt>Nama</dt><dd>${esc(t.taker_name)}</dd>
       <dt>NIM</dt><dd>${esc(t.taker_nim)}</dd>
       <dt>Program studi</dt><dd>${esc(t.taker_prodi)}</dd>
       <dt>No. HP</dt><dd>${esc(t.taker_phone)}</dd>
+      ${t.returned_at ? `<dt>Waktu serah terima</dt><dd>${fmtT(t.returned_at)}</dd>` : ""}
+      ${t.notes ? `<dt>Catatan</dt><dd>${esc(t.notes)}</dd>` : ""}
     </dl>
     ${[
       [t.taker_photo, "Foto KTM"],
@@ -189,6 +213,75 @@ async function takerInfoHtml(reportId) {
   } catch (_) {
     return "";
   }
+}
+
+function printBeritaAcara(returnId) {
+  const t = (window._returnCache || {})[returnId];
+  if (!t) return toast("Data berita acara tidak tersedia.");
+  const rep = t.lost_report_id ? DB.reports.find((x) => x.id === t.lost_report_id) : null;
+  const fnd = t.found_item_id ? DB.found.find((x) => x.id === t.found_item_id) : null;
+  const item = rep || fnd || {};
+  const adminName = t.verified_by_id ? uname(t.verified_by_id) : (ST.user ? ST.user.name : "Admin Kemahasiswaan");
+  const w = window.open("", "_blank", "width=820,height=900");
+  if (!w) return toast("Popup diblokir browser. Izinkan popup untuk mencetak.");
+  w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Berita Acara Serah Terima #${t.id}</title>
+    <style>
+      body{font-family:Arial,Helvetica,sans-serif;color:#111;max-width:720px;margin:24px auto;padding:0 16px;line-height:1.5}
+      header{border-bottom:2px solid #111;padding-bottom:12px;margin-bottom:18px;text-align:center}
+      h1{font-size:18px;margin:0}h2{font-size:14px;margin:18px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}
+      table{width:100%;border-collapse:collapse;font-size:13px}
+      th,td{padding:6px 8px;border:1px solid #ccc;text-align:left;vertical-align:top}
+      th{width:34%;background:#f5f5f5}
+      ul{font-size:13px;padding-left:20px}
+      .photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px}
+      .photos figure{margin:0;border:1px solid #ddd;padding:6px;text-align:center}
+      .photos img{max-width:100%;max-height:180px;object-fit:contain}
+      .sig{display:flex;justify-content:space-between;margin-top:40px;font-size:13px;text-align:center}
+      .sig div{width:42%}.sig .space{height:64px}
+      @media print{body{margin:0}.no-print{display:none}}
+    </style></head><body>
+    <header>
+      <h1>BERITA ACARA SERAH TERIMA BARANG</h1>
+      <div style="font-size:12px;color:#555">Layanan Lost &amp; Found Terintegrasi Kampus • No. BA-${String(t.id).padStart(4, "0")}</div>
+    </header>
+    <p style="font-size:13px">Pada waktu <b>${esc(t.returned_at ? fmtT(t.returned_at) : fmtT(new Date()))}</b>, telah dilakukan verifikasi kepemilikan dan penyerahan barang dengan rincian berikut:</p>
+    <h2>1. Data Barang</h2>
+    <table>
+      <tr><th>Jenis Pengembalian</th><td>${rep ? "Laporan Kehilangan Tercocokkan" : "Klaim Langsung Barang Temuan"}</td></tr>
+      <tr><th>Nama Barang</th><td>${esc(item.name || "-")}</td></tr>
+      <tr><th>Kategori / Warna / Merk</th><td>${esc(item.cat || "-")} / ${esc(item.color || "-")} / ${esc(item.brand || "-")}</td></tr>
+      <tr><th>Lokasi</th><td>${esc(item.loc || "-")}</td></tr>
+      <tr><th>Kode Rak/Loker</th><td>${esc((fnd && fnd.storage_location) || "-")}</td></tr>
+    </table>
+    <h2>2. Data Pengambil Barang</h2>
+    <table>
+      <tr><th>Nama Lengkap</th><td>${esc(t.taker_name || "-")}</td></tr>
+      <tr><th>NIM</th><td>${esc(t.taker_nim || "-")}</td></tr>
+      <tr><th>Program Studi</th><td>${esc(t.taker_prodi || "-")}</td></tr>
+      <tr><th>Nomor HP / WhatsApp</th><td>${esc(t.taker_phone || "-")}</td></tr>
+    </table>
+    <h2>3. Checklist Verifikasi Kepemilikan (5/5 Terpenuhi)</h2>
+    <ul>
+      <li>[${t.check_1_details ? "✓" : " "}] Detail ciri khusus barang sesuai dengan keterangan pemilik</li>
+      <li>[${t.check_2_contents ? "✓" : " "}] Isi dalam barang (jika ada) sesuai dengan keterangan pemilik</li>
+      <li>[${t.check_3_proof ? "✓" : " "}] Bukti kepemilikan diperlihatkan (KTM, foto lama, struk, atau kunci)</li>
+      <li>[${t.check_4_identity ? "✓" : " "}] Identitas mahasiswa sesuai dengan data pengambil</li>
+      <li>[${t.check_5_signed ? "✓" : " "}] Pemilik/pengambil menandatangani berita acara penyerahan</li>
+    </ul>
+    <h2>4. Catatan Penyerahan</h2>
+    <p style="font-size:13px">${esc(t.notes || "-")}</p>
+    ${(t.taker_photo || t.taker_receipt || t.taker_selfie) ? `<h2>5. Dokumentasi</h2><div class="photos">
+      ${t.taker_photo ? `<figure><img src="${t.taker_photo}"><figcaption style="font-size:11px">Foto KTM</figcaption></figure>` : ""}
+      ${t.taker_receipt ? `<figure><img src="${t.taker_receipt}"><figcaption style="font-size:11px">Foto Struk</figcaption></figure>` : ""}
+      ${t.taker_selfie ? `<figure><img src="${t.taker_selfie}"><figcaption style="font-size:11px">Foto Diri Pengambil</figcaption></figure>` : ""}
+    </div>` : ""}
+    <div class="sig">
+      <div><div>Petugas / Admin Verifikator</div><div class="space"></div><b>( ${esc(adminName)} )</b></div>
+      <div><div>Penerima / Pemilik Barang</div><div class="space"></div><b>( ${esc(t.taker_name || "Pengambil")} )</b></div>
+    </div>
+    <script>window.onload=function(){setTimeout(function(){window.print()},250)}</script>
+    </body></html>`);
+  w.document.close();
 }
 
 // Galeri laporan: kompatibel dengan photo tunggal dan format photos lama/baru.
@@ -250,6 +343,7 @@ async function detail(id) {
   const r = DB.reports.find((x) => x.id === id);
   if (!r) return;
   const isAdm = ST.user && ST.user.role === "admin";
+  const isOwner = ST.user && Number(ST.user.id) === Number(r.uid);
   const expireDate = exp(r);
   const takerHtml = isAdm ? await takerInfoHtml(r.id) : "";
 
@@ -260,6 +354,7 @@ async function detail(id) {
       <h2>${esc(r.name)}</h2>
       <p class="meta">${esc(r.cat)}</p>
     </div>
+    ${r.status === "REJECTED" && r.rejected_reason ? `<div class="info-banner" style="border-color:var(--err);background:#fff5f5;margin:12px 0"><b>Alasan penolakan:</b> ${esc(r.rejected_reason)}</div>` : ""}
     <dl class="dl">
       <dt>Warna</dt><dd>${esc(r.color || "-")}</dd>
       <dt>Merk</dt><dd>${esc(r.brand || "-")}</dd>
@@ -267,7 +362,7 @@ async function detail(id) {
       <dt>Tanggal lapor</dt><dd>${fmt(r.date)}</dd>
       <dt>Ciri & Deskripsi</dt><dd>${esc(r.desc)}</dd>
       ${isAdm ? `<dt>Pelapor</dt><dd>${esc(uname(r.uid))}</dd>` : ""}
-      ${expireDate ? `<dt>Masa aktif s/d</dt><dd>${fmt(expireDate)} (Maks. 3 hari)</dd>` : ""}
+      ${expireDate ? `<dt>Masa aktif s/d</dt><dd>${fmt(expireDate)} (Maks. 3 hari, diperpanjang ${r.extension_count || 0}/2x)</dd>` : ""}
     </dl>
     ${takerHtml}
     <div class="foot">
@@ -275,8 +370,9 @@ async function detail(id) {
         ${isAdm ? `Chat ${esc(uname(r.uid) || "Pelapor")} tentang Barang Ini` : `Chat Admin tentang Barang Ini`}
       </button>
       <button type="button" class="btn ghost" onclick="$('dialog').close()">Tutup</button>
+      ${(isOwner || isAdm) && r.status === "EXPIRED" && (r.extension_count || 0) < 2 ? `<button class="btn sm" onclick="extendReport(${r.id})">Perpanjang +3 Hari</button>` : ""}
       ${canDelete() ? `<button class="btn bad" onclick="deleteReport(${r.id})">Hapus Laporan</button>` : ""}
-      ${isAdm && r.status === "PENDING" ? `<button class="btn sm" onclick="setR(${r.id},'ACTIVE');$('dialog').close();toast('Laporan disetujui');app()">Setujui</button>` : ""}
+      ${isAdm && r.status === "PENDING" ? `<button class="btn sm" onclick="setR(${r.id},'ACTIVE');$('dialog').close()">Setujui</button><button class="btn bad sm" onclick="$('dialog').close();rejectReportPrompt(${r.id})">Tolak</button>` : ""}
       ${isAdm && r.status === "FOUND" ? `<button class="btn sm" onclick="$('dialog').close();verif(${r.id})">Verifikasi Kepemilikan</button>` : ""}
     </div>
   `);
@@ -325,9 +421,130 @@ function verif(id) {
     </div>
     <div class="foot">
       <button class="btn ghost" onclick="$('dialog').close()">Batal</button>
+      <button class="btn bad" type="button" onclick="failVerifMatch(${id})">Verifikasi Gagal (Batalkan Match)</button>
       <button class="btn" onclick="submitVerifReturn(${id})">Serahkan Barang (RETURNED)</button>
     </div>
   `);
+}
+
+async function failVerifMatch(id) {
+  const reason = prompt(
+    "Masukkan alasan verifikasi gagal / pembatalan match (misal: ciri khusus tidak cocok, klaim tidak valid):",
+  );
+  if (reason === null) return;
+  if (!reason.trim()) return toast("Alasan pembatalan wajib diisi.");
+  try {
+    const res = await API.req("/api/matches/unmatch", {
+      method: "POST",
+      body: { lost_report_id: id, reason: reason.trim() },
+    });
+    toast(res.message || "Match dibatalkan. Barang dikembalikan ke status APPROVED.");
+    await refreshStore();
+  } catch (e) {
+    return toast(e.message);
+  }
+  $("dialog").close();
+  app();
+}
+
+function verifDirectFound(foundId) {
+  const f = DB.found.find((x) => x.id === foundId);
+  if (!f) return toast("Barang temuan tidak ditemukan.");
+  dlg(`
+    <h2>Klaim Langsung Barang Temuan</h2>
+    <p class="meta">${esc(f.name)} &bull; Lokasi temuan: ${esc(f.loc)}${f.storage_location ? ` &bull; Rak: ${esc(f.storage_location)}` : ""}</p>
+    <div class="info-banner" style="margin:12px 0">
+      Pengembalian langsung tanpa laporan kehilangan. Admin wajib memverifikasi seluruh 5 poin kepemilikan sebelum barang diserahkan.
+    </div>
+    <div class="f"><label>Nama pengambil <span style="color:var(--err)">*</span></label>
+      <input id="vnama" required maxlength="100" placeholder="Nama lengkap mahasiswa"></div>
+    <div class="f"><label>NIM pengambil <span style="color:var(--err)">*</span></label>
+      <input id="vnim" required maxlength="30" placeholder="Contoh: 2211001"></div>
+    <div class="f"><label>Program studi <span style="color:var(--err)">*</span></label>
+      <input id="vprodi" required maxlength="80" placeholder="Contoh: S-1 Teknik Informatika"></div>
+    <div class="f"><label>Nomor HP / WhatsApp pengambil <span style="color:var(--err)">*</span></label>
+      <input id="vhp" required inputmode="tel" maxlength="16" placeholder="Contoh: 081234567890"></div>
+    <div class="f"><label>Foto KTM <span style="color:var(--err)">*</span></label>
+      <input id="vfoto" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewImg(this,'#pv-verif')">
+      <img id="pv-verif" class="img-preview" style="display:none;max-width:100%;max-height:200px;object-fit:contain;margin-top:8px;border-radius:8px"></div>
+    <div class="f"><label>Foto struk pembelian <span style="color:var(--mute);font-weight:400">(opsional)</span></label>
+      <input id="vstruk" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewImg(this,'#pv-struk')">
+      <img id="pv-struk" class="img-preview" style="display:none;max-width:100%;max-height:200px;object-fit:contain;margin-top:8px;border-radius:8px"></div>
+    <div class="f"><label>Foto diri pengambil <span style="color:var(--err)">*</span></label>
+      <input id="vselfie" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewImg(this,'#pv-selfie')">
+      <img id="pv-selfie" class="img-preview" style="display:none;max-width:100%;max-height:200px;object-fit:contain;margin-top:8px;border-radius:8px"></div>
+    <div class="chk">
+      <label><input type="checkbox"> 1. Detail ciri khusus barang sesuai dengan keterangan pengambil</label>
+      <label><input type="checkbox"> 2. Isi dalam barang (jika ada) sesuai dengan keterangan pemilik</label>
+      <label><input type="checkbox"> 3. Bukti kepemilikan diperlihatkan (KTM, foto lama, struk, atau pola kunci)</label>
+      <label><input type="checkbox"> 4. Identitas mahasiswa sesuai dengan KTM yang ditunjukkan</label>
+      <label><input type="checkbox"> 5. Pemilik menandatangani bukti penyerahan barang</label>
+    </div>
+    <div class="f">
+      <label>Catatan penyerahan / nomor bukti</label>
+      <textarea id="vnotes" placeholder="Tuliskan catatan verifikasi barang dan tanggal serah terima..."></textarea>
+    </div>
+    <div class="foot">
+      <button class="btn ghost" onclick="$('dialog').close()">Batal</button>
+      <button class="btn" onclick="submitDirectFoundReturn(${foundId})">Serahkan Langsung (RETURNED)</button>
+    </div>
+  `);
+}
+
+async function submitDirectFoundReturn(foundId) {
+  const takerName = $("#vnama").value.trim();
+  const takerNim = $("#vnim").value.trim();
+  const takerProdi = $("#vprodi").value.trim();
+  const takerHp = $("#vhp").value.trim().replace(/[\s-]/g, "");
+  if (!takerName || !takerNim || !takerProdi)
+    return toast("Lengkapi data diri pengambil (nama, NIM, program studi).");
+  if (!/^(\+62|62|0)8[0-9]{8,12}$/.test(takerHp))
+    return toast("Nomor HP pengambil tidak valid.");
+  let takerPhoto,
+    takerReceipt = "",
+    takerSelfie;
+  try {
+    takerPhoto = await readImageSmall($("#vfoto").files[0], 800, "Foto KTM");
+    const struk = $("#vstruk").files[0];
+    if (struk) takerReceipt = await readImageSmall(struk, 800, "Foto struk");
+    takerSelfie = await readImageSmall($("#vselfie").files[0], 800, "Foto diri");
+  } catch (err) {
+    return toast(err.message);
+  }
+  const chks = [...document.querySelectorAll("dialog input[type=checkbox]")];
+  if (!chks.every((c) => c.checked)) {
+    return toast("Harap centang semua 5 poin verifikasi kepemilikan terlebih dahulu.");
+  }
+  const notes = $("#vnotes") ? $("#vnotes").value.trim() : "";
+  try {
+    const res = await API.req("/api/returns", {
+      method: "POST",
+      body: {
+        lost_report_id: null,
+        found_item_id: foundId,
+        user_id: null,
+        notes: notes || "Klaim langsung barang temuan setelah verifikasi 5 poin lengkap.",
+        taker_name: takerName,
+        taker_nim: takerNim,
+        taker_prodi: takerProdi,
+        taker_phone: takerHp,
+        taker_photo: takerPhoto,
+        taker_receipt: takerReceipt,
+        taker_selfie: takerSelfie,
+        check_1_details: true,
+        check_2_contents: true,
+        check_3_proof: true,
+        check_4_identity: true,
+        check_5_signed: true,
+      },
+    });
+    toast(res.message || "Barang temuan diserahkan melalui klaim langsung!");
+    await refreshStore();
+  } catch (e) {
+    return toast(e.message);
+  }
+  $("dialog").close();
+  app();
 }
 
 async function submitVerifReturn(id) {
