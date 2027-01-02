@@ -33,13 +33,19 @@ function setR(id, st, reason = "") {
     .catch((e) => toast(e.message));
 }
 
-function rejectReportPrompt(id) {
-  const reason = prompt("Masukkan alasan penolakan laporan:");
+async function rejectReportPrompt(id) {
+  const reason = await uiPrompt({
+    title: "Tolak Laporan Kehilangan",
+    message: "Alasan penolakan akan ditampilkan kepada mahasiswa pelapor.",
+    label: "Alasan penolakan *",
+    placeholder: "Contoh: Informasi ciri barang belum lengkap atau duplikat...",
+    required: true,
+    multiline: true,
+    confirmText: "Tolak Laporan",
+    danger: true,
+  });
   if (reason === null) return;
-  if (!reason.trim()) {
-    return toast("Alasan penolakan wajib diisi.");
-  }
-  setR(id, "REJECTED", reason.trim());
+  setR(id, "REJECTED", reason);
 }
 
 const exp = (r) => {
@@ -184,18 +190,139 @@ function previewImg(input, targetSelector) {
 }
 
 function dlg(h) {
-  const e = $("dialog");
+  const e = document.querySelector("dialog.app-modal");
   if (e) e.remove();
   document.body.insertAdjacentHTML(
     "beforeend",
-    `<dialog><div class="in">${h}</div></dialog>`,
+    `<dialog class="app-modal"><div class="in">${h}</div></dialog>`,
   );
-  const d = $("dialog");
+  const d = document.querySelector("dialog.app-modal");
   // Klik area gelap (backdrop) = tutup, supaya modal tidak nyangkut.
   d.addEventListener("click", (ev) => {
     if (ev.target === d) d.close();
   });
   d.showModal();
+}
+
+// Modal konfirmasi UI pengganti confirm() browser
+function uiConfirm({
+  title = "Konfirmasi",
+  message = "",
+  confirmText = "Ya, Lanjutkan",
+  cancelText = "Batal",
+  danger = false,
+} = {}) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const d = document.createElement("dialog");
+    d.className = "ui-modal";
+    d.innerHTML = `<div class="in">
+      <div class="ui-modal-head">
+        <h2>${esc(title)}</h2>
+        ${message ? `<p class="ui-modal-desc">${esc(message)}</p>` : ""}
+      </div>
+      <div class="foot">
+        <button type="button" class="btn ghost" data-act="cancel">${esc(cancelText)}</button>
+        <button type="button" class="btn${danger ? " bad" : ""}" data-act="ok">${esc(confirmText)}</button>
+      </div>
+    </div>`;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (d.open) d.close();
+      } catch (_) {}
+      d.remove();
+      resolve(val);
+    };
+    d.addEventListener("click", (ev) => {
+      if (ev.target === d) finish(false);
+    });
+    d.addEventListener("cancel", (ev) => {
+      ev.preventDefault();
+      finish(false);
+    });
+    d.querySelector('[data-act="cancel"]').addEventListener("click", () => finish(false));
+    d.querySelector('[data-act="ok"]').addEventListener("click", () => finish(true));
+    document.body.appendChild(d);
+    d.showModal();
+    d.querySelector('[data-act="ok"]').focus();
+  });
+}
+
+// Modal input UI pengganti prompt() browser
+function uiPrompt({
+  title = "Masukkan Data",
+  message = "",
+  label = "Keterangan",
+  placeholder = "",
+  defaultValue = "",
+  required = false,
+  multiline = false,
+  confirmText = "Simpan",
+  cancelText = "Batal",
+  danger = false,
+} = {}) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const d = document.createElement("dialog");
+    d.className = "ui-modal";
+    const fieldHtml = multiline
+      ? `<textarea id="ui-prompt-input" rows="3" placeholder="${esc(placeholder)}">${esc(defaultValue)}</textarea>`
+      : `<input id="ui-prompt-input" type="text" placeholder="${esc(placeholder)}" value="${esc(defaultValue)}">`;
+    d.innerHTML = `<form class="in" novalidate>
+      <div class="ui-modal-head">
+        <h2>${esc(title)}</h2>
+        ${message ? `<p class="ui-modal-desc">${esc(message)}</p>` : ""}
+      </div>
+      <div class="f" style="margin:14px 0 6px">
+        <label for="ui-prompt-input">${esc(label)}</label>
+        ${fieldHtml}
+        <p class="ui-modal-err" hidden></p>
+      </div>
+      <div class="foot">
+        <button type="button" class="btn ghost" data-act="cancel">${esc(cancelText)}</button>
+        <button type="submit" class="btn${danger ? " bad" : ""}" data-act="ok">${esc(confirmText)}</button>
+      </div>
+    </form>`;
+    const form = d.querySelector("form");
+    const input = d.querySelector("#ui-prompt-input");
+    const errEl = d.querySelector(".ui-modal-err");
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (d.open) d.close();
+      } catch (_) {}
+      d.remove();
+      resolve(val);
+    };
+    d.addEventListener("click", (ev) => {
+      if (ev.target === d) finish(null);
+    });
+    d.addEventListener("cancel", (ev) => {
+      ev.preventDefault();
+      finish(null);
+    });
+    d.querySelector('[data-act="cancel"]').addEventListener("click", () => finish(null));
+    input.addEventListener("input", () => {
+      if (!errEl.hidden) errEl.hidden = true;
+    });
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const val = String(input.value || "").trim();
+      if (required && !val) {
+        errEl.textContent = "Wajib diisi sebelum melanjutkan.";
+        errEl.hidden = false;
+        input.focus();
+        return;
+      }
+      finish(val);
+    });
+    document.body.appendChild(d);
+    d.showModal();
+    setTimeout(() => input.focus(), 10);
+  });
 }
 
 // Paksa tutup semua modal (dipakai saat pindah halaman agar tidak nyangkut).
@@ -209,7 +336,7 @@ function closeAllDlg() {
 }
 
 function closeDlg() {
-  const e = $("dialog");
+  const e = document.querySelector("dialog.app-modal") || $("dialog");
   if (e && e.open) e.close();
 }
 

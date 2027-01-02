@@ -169,7 +169,9 @@ Skema terpusat di [`database/database.sql`](database/database.sql) (database `lo
 | `POST /api/matches/unmatch` | Admin | Batalkan match (verifikasi gagal) + catat audit log |
 | `GET /api/returns` | Admin | Riwayat pengembalian (filter `?lost_report_id=` / `?found_item_id=`) |
 | `POST /api/returns` | Admin | Pengembalian hasil match **atau** klaim langsung (wajib 5 checklist `true`) |
-| `GET /api/messages` | User / Admin | Chat Mahasiswa–Admin (Petugas ditolak `403`) |
+| `GET /api/messages` | User / Admin | Chat Mahasiswa–Admin dengan pencarian nama/NIM di panel Admin (Petugas ditolak `403`) |
+| `PATCH /api/auth/profile` | Auth | Ubah profil sendiri (wajib `current_password`, proteksi anti-tamper field sensitif `403` + audit log, rate limited) |
+| `PATCH /api/auth/password` | Auth | Ganti password sendiri (wajib `current_password`, kebijakan password kuat, hapus OTP lama & cabut JWT aktif) |
 
 ---
 
@@ -212,20 +214,22 @@ Skema terpusat di [`database/database.sql`](database/database.sql) (database `lo
 
 ### Prasyarat
 - **Node.js** (v18+ direkomendasikan)
-- **MySQL / MariaDB** (Laragon, XAMPP, atau Cloud MySQL)
+- **MySQL / MariaDB** (Docker Desktop via `docker compose`, Laragon, XAMPP, atau Cloud MySQL)
 
-### Langkah Menjalankan
+### Langkah Menjalankan (Lokal dengan Docker)
 1. **Clone repository**
    ```bash
    git clone https://github.com/Nazwa-Wijaya/rekayasaPerangkataLunak.git
    cd rekayasaPerangkataLunak
    ```
-2. **Import database**
-   - Import [`database/database.sql`](database/database.sql) ke MySQL/MariaDB.
-   - *(Jika memakai database lama, jalankan `node backend/migrate-workflow-v2.js`.)*
+2. **Jalankan MySQL & phpMyAdmin lokal via Docker**
+   ```bash
+   docker compose up -d
+   ```
+   Skema bersih [`database/database.sql`](database/database.sql) otomatis ter-import saat container MySQL pertama kali dibuat. *(Akses phpMyAdmin di `http://localhost:8080`. Jika memakai Laragon/XAMPP atau database lama, import manual `database/database.sql` atau jalankan `node backend/migrate-workflow-v2.js`.)*
 3. **Konfigurasi environment**
    - Salin [`backend/.env.example`](backend/.env.example) menjadi `backend/.env`.
-   - Atur `DB_MODE=local` untuk memakai `LOCAL_DB_*` (Laragon/XAMPP), atau `DB_MODE=cloud` untuk memakai `DB_*` (cloud/Aiven).
+   - Atur `DB_MODE=local` untuk memakai `LOCAL_DB_*` (Docker/Laragon/XAMPP), atau `DB_MODE=cloud` untuk memakai `DB_*` (cloud MySQL seperti TiDB Cloud / Aiven).
 4. **Install dependensi & jalankan server**
    ```bash
    cd backend
@@ -239,13 +243,30 @@ Skema terpusat di [`database/database.sql`](database/database.sql) (database `lo
    npm test
    ```
 
-### Akun Demo (Data Seeder)
+### Data Awal & Keamanan Akun Staf (Siap Deploy)
+- Database awal ([`database/database.sql`](database/database.sql)) **sudah bersih**: tidak berisi data dummy mahasiswa, laporan, barang temuan, match, pengembalian, maupun pesan.
+- Hanya memuat **7 kategori master** dan **2 akun staf** (`admin` & `petugas`) dengan **password kuat acak** (hash `bcrypt` cost 12 — **tidak** memakai password default dan **tidak** disimpan plaintext di repository).
+- Simpan kredensial staf di password manager/brankas tim, dan ganti kapan saja melalui menu **Profil** (`PATCH /api/auth/password`).
 
-| Role | Login (NIM / Username) | Password |
-|---|---|---|
-| **Admin** | `admin` | `admin123` |
-| **Petugas** | `petugas` | `petugas123` |
-| **Mahasiswa** | `2211001` (Rina Marlina) | `mahasiswa123` |
+### Checklist Environment Variables Vercel (Produksi)
+Atur variabel berikut di **Project Settings → Environment Variables** pada Vercel sebelum deploy:
+
+| Variable | Contoh / Keterangan |
+|---|---|
+| `NODE_ENV` | `production` |
+| `DB_MODE` | `cloud` *(atau kosongkan)* |
+| `DB_HOST` | Host Cloud MySQL (TiDB Cloud Serverless / Aiven / dll.) |
+| `DB_PORT` | `4000` (TiDB Cloud) atau port sesuai provider |
+| `DB_USER` | User database produksi |
+| `DB_PASSWORD` | Password database produksi |
+| `DB_NAME` | `lost_and_found_kampus` |
+| `DB_SSL` | `true` *(otomatis aktif untuk `aivencloud.com`, `tidbcloud.com`, `psdb.cloud`)* |
+| `JWT_SECRET` | String acak minimal 32 karakter |
+| `JWT_EXPIRES` | `12h` |
+| `CORS_ORIGIN` | Domain produksi Vercel Anda (mis. `https://nama-project.vercel.app`) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | *(Opsional)* Untuk fitur lupa password / OTP email |
+
+> **Catatan keamanan profil & JWT:** Perubahan profil dan password diwajibkan menyertakan password saat ini (`current_password`), dilindungi rate limiter, dan mencabut token JWT aktif di instance server setelah pergantian password. Pada arsitektur serverless (cold start), pencabutan JWT bersifat best-effort; pertimbangkan kolom `token_version` di DB bila dibutuhkan pencabutan lintas-instance secara ketat.
 
 ---
 

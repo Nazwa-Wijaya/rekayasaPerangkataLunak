@@ -152,6 +152,80 @@ function quickSend(txt) {
   }
 }
 
+function filterChatStudentList(us, query) {
+  const q = String(query || "").trim().toLocaleLowerCase("id-ID");
+  if (!q) return us;
+  return us.filter((u) => {
+    const relatedMsg = DB.msgs
+      .filter((m) => m.uid === u.id && m.rname)
+      .slice(-1)[0];
+    const hay = [u.name, u.nim, u.prodi, relatedMsg && relatedMsg.rname]
+      .filter(Boolean)
+      .join(" ")
+      .toLocaleLowerCase("id-ID");
+    return hay.includes(q);
+  });
+}
+
+function renderChatStudentItems(us, uid) {
+  const query = String(ST.chatQuery || "").trim();
+  const filtered = filterChatStudentList(us, query);
+  const last = (id) => DB.msgs.filter((m) => m.uid === id).slice(-1)[0];
+  const un = (id) =>
+    DB.msgs.filter((m) => m.uid === id && m.from === "user" && !m.read).length;
+
+  if (!filtered.length) {
+    return `<div class="clist-empty">${query ? `Mahasiswa tidak ditemukan untuk "${esc(query)}".` : "Belum ada data mahasiswa."}</div>`;
+  }
+  return filtered
+    .map((u) => {
+      const l = last(u.id);
+      const n = un(u.id);
+      const relatedMsg = DB.msgs
+        .filter((m) => m.uid === u.id && m.rname)
+        .slice(-1)[0];
+      return `
+      <button class="cu ${u.id === uid ? "on" : ""}" onclick="ST.chat=${u.id};app()">
+        <span class="cu-av" aria-hidden="true">${esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>
+        <span class="cu-body">
+          <b>${esc(u.name)}</b>
+          <div class="meta">${esc(u.nim)} &bull; ${esc(u.prodi)}</div>
+          ${relatedMsg ? `<div class="item-tag">${esc(relatedMsg.rname)}</div>` : ""}
+          <div class="meta cu-last">${l ? esc(l.text) : "Belum ada pesan"}${l && l.at ? ` &bull; <time>${fmtClock(l.at)}</time>` : ""}</div>
+        </span>
+        ${n ? `<span class="cnt">${n}</span>` : ""}
+      </button>
+    `;
+    })
+    .join("");
+}
+
+function filterChatUsers(val) {
+  ST.chatQuery = val;
+  const us = getSortedStudentsForAdmin();
+  const filtered = filterChatStudentList(us, val);
+  const box = document.getElementById("clist-items");
+  if (box) box.innerHTML = renderChatStudentItems(us, ST.chat);
+  const count = document.getElementById("clist-count");
+  if (count) {
+    count.textContent = String(val || "").trim()
+      ? `${filtered.length} / ${us.length}`
+      : `${us.length}`;
+  }
+  const clr = document.getElementById("chat-search-clear");
+  if (clr) clr.hidden = !String(val || "").length;
+}
+
+function clearChatSearch() {
+  ST.chatQuery = "";
+  const input = document.getElementById("chat-search-input");
+  if (input) {
+    input.value = "";
+    input.focus();
+  }
+  filterChatUsers("");
+}
+
 V.pesan = function () {
     const a = ST.user.role === "admin";
     const me = a ? "admin" : "user";
@@ -167,41 +241,27 @@ V.pesan = function () {
 
     // Filter message list for active conversation
     const list = DB.msgs.filter((m) => m.uid === uid);
-    const last = (id) => DB.msgs.filter((m) => m.uid === id).slice(-1)[0];
-    const un = (id) =>
-      DB.msgs.filter((m) => m.uid === id && m.from === "user" && !m.read)
-        .length;
 
     // Associated Report if context exists
     const currentReport = ST.chatReportId
       ? DB.reports.find((r) => r.id === ST.chatReportId)
       : null;
 
-    // Sidebar for Admin: mahasiswa dengan pesan terbaru selalu di paling atas
+    // Sidebar for Admin: mahasiswa dengan pesan terbaru selalu di paling atas + search bar
+    const chatQ = String(ST.chatQuery || "").trim();
+    const filteredCount = a ? filterChatStudentList(us, chatQ).length : 0;
+    const countLabel = chatQ ? `${filteredCount} / ${us.length}` : `${us.length}`;
     const side = a
       ? `<div class="clist">
-          <div class="clist-header">Percakapan Mahasiswa (${us.length})</div>
-          ${us
-            .map((u) => {
-              const l = last(u.id);
-              const n = un(u.id);
-              const relatedMsg = DB.msgs
-                .filter((m) => m.uid === u.id && m.rname)
-                .slice(-1)[0];
-              return `
-              <button class="cu ${u.id === uid ? "on" : ""}" onclick="ST.chat=${u.id};app()">
-                <span class="cu-av" aria-hidden="true">${esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>
-                <span class="cu-body">
-                  <b>${esc(u.name)}</b>
-                  <div class="meta">${esc(u.nim)} &bull; ${esc(u.prodi)}</div>
-                  ${relatedMsg ? `<div class="item-tag">${esc(relatedMsg.rname)}</div>` : ""}
-                  <div class="meta cu-last">${l ? esc(l.text) : "Belum ada pesan"}${l && l.at ? ` &bull; <time>${fmtClock(l.at)}</time>` : ""}</div>
-                </span>
-                ${n ? `<span class="cnt">${n}</span>` : ""}
-              </button>
-            `;
-            })
-            .join("")}
+          <div class="clist-top">
+            <div class="clist-header">Percakapan Mahasiswa (<span id="clist-count">${countLabel}</span>)</div>
+            <div class="clist-search">
+              <span class="clist-search-ic" aria-hidden="true">${ic(IC.logo)}</span>
+              <input id="chat-search-input" type="search" aria-label="Cari nama atau NIM mahasiswa" placeholder="Cari nama atau NIM..." value="${esc(ST.chatQuery || "")}" oninput="filterChatUsers(this.value)">
+              <button type="button" id="chat-search-clear" class="clist-search-clear" aria-label="Hapus pencarian" onclick="clearChatSearch()" ${ST.chatQuery ? "" : "hidden"}>&times;</button>
+            </div>
+          </div>
+          <div id="clist-items" class="clist-items">${renderChatStudentItems(us, uid)}</div>
         </div>`
       : "";
 
@@ -340,8 +400,20 @@ function startChatPolling() {
         const selStart = ta ? ta.selectionStart : 0;
         const selEnd = ta ? ta.selectionEnd : 0;
 
+        const si = document.getElementById("chat-search-input");
+        const isSearchFocused = si && document.activeElement === si;
+        const searchStart = si ? si.selectionStart : 0;
+        const searchEnd = si ? si.selectionEnd : 0;
+
         V.pesan();
 
+        if (isSearchFocused) {
+          const newSi = document.getElementById("chat-search-input");
+          if (newSi) {
+            newSi.focus();
+            try { newSi.setSelectionRange(searchStart, searchEnd); } catch (_) {}
+          }
+        }
         if (currentVal) {
           const newTa = document.querySelector(".cf textarea");
           if (newTa) {

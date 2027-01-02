@@ -19,6 +19,17 @@ if (!process.env.JWT_SECRET && !isProd) {
 
 const JWT_EXPIRES = process.env.JWT_EXPIRES || "12h";
 
+// Peta pencabutan token in-memory per user (presisi milidetik via claim iat_ms)
+const revokedBeforeByUser = new Map();
+
+function revokeUserTokens(userId) {
+  revokedBeforeByUser.set(Number(userId), Date.now());
+}
+
+function clearRevokedUserTokens(userId) {
+  revokedBeforeByUser.delete(Number(userId));
+}
+
 const signToken = (user) =>
   jwt.sign(
     {
@@ -26,6 +37,7 @@ const signToken = (user) =>
       role: user.role,
       nim: user.nim || null,
       username: user.username || null,
+      iat_ms: Date.now(),
     },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES },
@@ -54,7 +66,18 @@ function requireAuth(req, res, next) {
       .json({ success: false, message: "Token tidak ditemukan. Silakan masuk." });
   }
   try {
-    req.auth = jwt.verify(token, JWT_SECRET);
+    const payload = jwt.verify(token, JWT_SECRET);
+    const revokedBefore = revokedBeforeByUser.get(Number(payload.id));
+    if (revokedBefore) {
+      const issuedMs = payload.iat_ms || (payload.iat ? payload.iat * 1000 : 0);
+      if (issuedMs < revokedBefore) {
+        return res.status(401).json({
+          success: false,
+          message: "Kata sandi baru saja diubah. Silakan masuk ulang.",
+        });
+      }
+    }
+    req.auth = payload;
     return next();
   } catch (err) {
     return res
@@ -71,7 +94,10 @@ function optionalAuth(req, res, next) {
     return next();
   }
   try {
-    req.auth = jwt.verify(token, JWT_SECRET);
+    const payload = jwt.verify(token, JWT_SECRET);
+    const revokedBefore = revokedBeforeByUser.get(Number(payload.id));
+    const issuedMs = payload.iat_ms || (payload.iat ? payload.iat * 1000 : 0);
+    req.auth = revokedBefore && issuedMs < revokedBefore ? null : payload;
   } catch (_) {
     req.auth = null;
   }
@@ -90,4 +116,11 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { signToken, requireAuth, optionalAuth, requireRole };
+module.exports = {
+  signToken,
+  requireAuth,
+  optionalAuth,
+  requireRole,
+  revokeUserTokens,
+  clearRevokedUserTokens,
+};

@@ -206,6 +206,7 @@ async function app() {
       ["users", "Data Mahasiswa"],
       ["petugas_data", "Data Petugas"],
       ["riwayat", "Riwayat & Arsip"],
+      ["profil", "Profil Admin"],
     ];
   } else if (p) {
     M = [
@@ -259,7 +260,7 @@ async function app() {
               </button>`,
         ).join("")}
         <div class="me">
-          <div class="me-info" tabindex="0" data-tip="${esc(ST.user.name)} — ${esc(roleText)}">
+          <div class="me-info" tabindex="0" role="button" onclick="nav('profil')" onkeydown="if(event.key==='Enter'||event.key===' ')nav('profil')" style="cursor:pointer" data-tip="${esc(ST.user.name)} — ${esc(roleText)} (Profil)">
             <span class="me-av" aria-hidden="true">${userInitial}</span>
             <span class="me-txt"><b>${esc(ST.user.name)}</b><span class="me-role">${esc(roleText)}</span></span>
           </div>

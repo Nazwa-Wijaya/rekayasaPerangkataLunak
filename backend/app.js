@@ -6,6 +6,9 @@ const path = require("path");
 
 const app = express();
 
+// Di belakang reverse proxy (Vercel), percayai 1 hop proxy agar req.ip & rate-limiter akurat
+app.set("trust proxy", 1);
+
 // Konfigurasi CORS: gunakan CORS_ORIGIN (dipisah koma) di produksi bila diset
 const allowedOrigins = String(process.env.CORS_ORIGIN || "")
   .split(",")

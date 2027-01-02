@@ -495,3 +495,175 @@ describe("Alur Kerja v2 (Stats, Alasan Tolak, Perpanjang, Handover, Arsip, Unmat
     assert.ok(txCalls.includes("COMMIT"));
   });
 });
+
+describe("Manajemen Profil & Ganti Password (Hardened)", () => {
+  it("PATCH /api/auth/profile menolak manipulasi field terlarang (403) + catat audit log", async () => {
+    let auditAction = null;
+    queryHandler = async (sql, params) => {
+      if (sql.includes("INSERT INTO audit_logs")) {
+        auditAction = params[1];
+        return [{ insertId: 1 }];
+      }
+      return [[]];
+    };
+
+    const res = await request("/api/auth/profile", {
+      method: "PATCH",
+      token: userToken,
+      body: { email: "rina@kampus.ac.id", name: "Hacker", nim: "9999999", role: "admin" },
+    });
+    assert.equal(res.status, 403);
+    assert.equal(auditAction, "profile.tamper_attempt");
+  });
+
+  it("PATCH /api/auth/profile wajib current_password, menolak yang salah (401), dan menolak email duplikat (400)", async () => {
+    const bcrypt = require("bcryptjs");
+    const pwHash = await bcrypt.hash("PassAwal123", 10);
+    let updateSql = "";
+    let updateParams = null;
+
+    queryHandler = async (sql, params) => {
+      if (sql.includes("SELECT * FROM users WHERE id = ?")) {
+        return [[{ id: 1, role: "user", name: "Rina Marlina", nim: "2211001", prodi: "S-1 Teknik Informatika", email: "rina@kampus.ac.id", password_hash: pwHash }]];
+      }
+      if (sql.includes("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?")) {
+        return params[0] === "dup@kampus.ac.id" ? [[{ id: 2 }]] : [[]];
+      }
+      if (sql.includes("UPDATE users SET")) {
+        updateSql = sql;
+        updateParams = params;
+        return [{ affectedRows: 1 }];
+      }
+      return [{ insertId: 1 }];
+    };
+
+    const missingPw = await request("/api/auth/profile", {
+      method: "PATCH",
+      token: userToken,
+      body: { email: "rina.baru@kampus.ac.id" },
+    });
+    assert.equal(missingPw.status, 400);
+
+    const wrongPw = await request("/api/auth/profile", {
+      method: "PATCH",
+      token: userToken,
+      body: { email: "rina.baru@kampus.ac.id", current_password: "salah" },
+    });
+    assert.equal(wrongPw.status, 401);
+
+    const dupRes = await request("/api/auth/profile", {
+      method: "PATCH",
+      token: userToken,
+      body: { email: "dup@kampus.ac.id", current_password: "PassAwal123" },
+    });
+    assert.equal(dupRes.status, 400);
+    assert.match(dupRes.body.message, /sudah digunakan/);
+
+    const okRes = await request("/api/auth/profile", {
+      method: "PATCH",
+      token: userToken,
+      body: { email: "rina.baru@kampus.ac.id", current_password: "PassAwal123" },
+    });
+    assert.equal(okRes.status, 200);
+    assert.equal(okRes.body.success, true);
+    assert.doesNotMatch(updateSql, /\bname\s*=|\bnim\s*=/);
+    assert.equal(updateParams[0], "rina.baru@kampus.ac.id");
+  });
+
+  it("PATCH /api/auth/profile staf (petugas) dapat memperbarui name, prodi, dan email dengan password benar", async () => {
+    const bcrypt = require("bcryptjs");
+    const pwHash = await bcrypt.hash("Petugas123", 10);
+    let updateSql = "";
+    queryHandler = async (sql) => {
+      if (sql.includes("SELECT * FROM users WHERE id = ?")) {
+        return [[{ id: 4, role: "petugas", name: "Budi Santoso", prodi: "Keamanan", username: "petugas", email: null, password_hash: pwHash }]];
+      }
+      if (sql.includes("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?")) {
+        return [[]];
+      }
+      if (sql.includes("UPDATE users SET")) {
+        updateSql = sql;
+        return [{ affectedRows: 1 }];
+      }
+      return [{ insertId: 1 }];
+    };
+
+    const res = await request("/api/auth/profile", {
+      method: "PATCH",
+      token: petugasToken,
+      body: { name: "Budi S.", prodi: "Keamanan & Logistik", email: "budi@kampus.ac.id", current_password: "Petugas123" },
+    });
+    assert.equal(res.status, 200);
+    assert.match(updateSql, /email = \?/);
+    assert.match(updateSql, /name = \?/);
+    assert.match(updateSql, /prodi = \?/);
+  });
+
+  it("PATCH /api/auth/password menegakkan sandi kuat, hapus token OTP, dan mencabut JWT lama seketika", async () => {
+    const bcrypt = require("bcryptjs");
+    const { clearRevokedUserTokens } = require("../middleware/auth");
+    const tempUserToken = signToken({ id: 99, role: "user", nim: "2299001" });
+    const oldHash = await bcrypt.hash("Rahasia123", 10);
+    let resetTokensDeleted = false;
+
+    queryHandler = async (sql) => {
+      if (sql.includes("SELECT id, password_hash, nim, username, email FROM users WHERE id = ?")) {
+        return [[{ id: 99, password_hash: oldHash, nim: "2299001", username: null, email: "test99@kampus.ac.id" }]];
+      }
+      if (sql.includes("DELETE FROM password_reset_tokens")) {
+        resetTokensDeleted = true;
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes("UPDATE users SET password_hash = ?")) {
+        return [{ affectedRows: 1 }];
+      }
+      return [{ insertId: 1 }];
+    };
+
+    const tooShort = await request("/api/auth/password", {
+      method: "PATCH",
+      token: tempUserToken,
+      body: { current_password: "Rahasia123", new_password: "ab12", confirm_password: "ab12" },
+    });
+    assert.equal(tooShort.status, 400);
+
+    const noDigit = await request("/api/auth/password", {
+      method: "PATCH",
+      token: tempUserToken,
+      body: { current_password: "Rahasia123", new_password: "PasswordOnly", confirm_password: "PasswordOnly" },
+    });
+    assert.equal(noDigit.status, 400);
+
+    const mismatch = await request("/api/auth/password", {
+      method: "PATCH",
+      token: tempUserToken,
+      body: { current_password: "Rahasia123", new_password: "BaruPassword99", confirm_password: "bedaPassword99" },
+    });
+    assert.equal(mismatch.status, 400);
+
+    const wrongOld = await request("/api/auth/password", {
+      method: "PATCH",
+      token: tempUserToken,
+      body: { current_password: "salah", new_password: "BaruPassword99", confirm_password: "BaruPassword99" },
+    });
+    assert.equal(wrongOld.status, 400);
+    assert.match(wrongOld.body.message, /lama salah/);
+
+    const ok = await request("/api/auth/password", {
+      method: "PATCH",
+      token: tempUserToken,
+      body: { current_password: "Rahasia123", new_password: "BaruPassword99", confirm_password: "BaruPassword99" },
+    });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.success, true);
+    assert.equal(ok.body.require_relogin, true);
+    assert.equal(resetTokensDeleted, true);
+
+    // Token lama harus langsung ditolak (401)
+    const afterRevoke = await request("/api/auth/me", { token: tempUserToken });
+    assert.equal(afterRevoke.status, 401);
+    assert.match(afterRevoke.body.message, /baru saja diubah/);
+
+    clearRevokedUserTokens(99);
+  });
+});

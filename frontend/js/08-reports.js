@@ -142,12 +142,13 @@ async function deleteReport(id) {
   if (!canDelete())
     return toast("Anda tidak memiliki izin untuk menghapus Laporan.");
   const r = DB.reports.find((x) => x.id === id);
-  if (
-    !confirm(
-      `Hapus Laporan "${r ? r.name : id}" secara permanen?\nTindakan ini dicatat di audit log.`,
-    )
-  )
-    return;
+  const ok = await uiConfirm({
+    title: "Hapus Laporan Kehilangan",
+    message: `Hapus laporan "${r ? r.name : id}" secara permanen? Tindakan ini dicatat di audit log.`,
+    confirmText: "Ya, Hapus Permanen",
+    danger: true,
+  });
+  if (!ok) return;
   try {
     const res = await API.req(`/api/reports/${id}`, { method: "DELETE" });
     toast(res.message || "Laporan Kehilangan berhasil dihapus");
@@ -305,15 +306,19 @@ function reportGalleryHtml(r) {
   reportGalleryImages = reportImages(r);
   reportGalleryIndex = 0;
   const count = reportGalleryImages.length;
+  if (!count) {
+    return `<div class="detail-no-photo" role="img" aria-label="Belum ada foto barang">${ic(IC.photo)}<span>Belum ada foto barang dilampirkan</span></div>`;
+  }
   const first = reportGalleryImages[0];
-  return `<section class="report-gallery" aria-label="Galeri foto ${esc(r.name)}">
+  const showCaption = first.caption && first.caption.trim() !== String(r.name || "").trim();
+  return `<section class="report-gallery has-photo" aria-label="Galeri foto ${esc(r.name)}">
     <div class="report-gallery-main">
-      ${first ? `<img id="report-gallery-image" src="${esc(first.src)}" alt="${esc(first.alt)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="report-gallery-empty" hidden>${ic(IC.photo)}<span>Foto tidak tersedia</span></div>` : `<div class="report-gallery-empty">${ic(IC.photo)}<span>Belum ada foto</span></div>`}
-      ${count > 1 ? `<button type="button" class="report-gallery-nav prev" aria-label="Foto sebelumnya" onclick="reportGalleryMove(-1)">‹</button><button type="button" class="report-gallery-nav next" aria-label="Foto berikutnya" onclick="reportGalleryMove(1)">›</button>` : ""}
-      <span class="report-gallery-count" aria-live="polite">${count ? `01 / ${String(count).padStart(2, "0")}` : "0 foto"}</span>
+      <img id="report-gallery-image" src="${esc(first.src)}" alt="${esc(first.alt)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+      <div class="report-gallery-empty" hidden>${ic(IC.photo)}<span>Foto tidak tersedia</span></div>
+      ${count > 1 ? `<button type="button" class="report-gallery-nav prev" aria-label="Foto sebelumnya" onclick="reportGalleryMove(-1)">‹</button><button type="button" class="report-gallery-nav next" aria-label="Foto berikutnya" onclick="reportGalleryMove(1)">›</button><span class="report-gallery-count" aria-live="polite">01 / ${String(count).padStart(2, "0")}</span>` : ""}
     </div>
     ${count > 1 ? `<div class="report-gallery-thumbs" role="list" aria-label="Pilih foto">${reportGalleryImages.map((image, i) => `<button type="button" class="report-gallery-thumb${i === 0 ? " is-active" : ""}" role="listitem" aria-label="Pilih foto ${i + 1}: ${esc(image.title)}" aria-pressed="${i === 0}" onclick="reportGallerySet(${i})"><img src="${esc(image.src)}" alt="${esc(image.alt)}"></button>`).join("")}</div>` : ""}
-    <p class="report-gallery-caption" id="report-gallery-caption">${first ? esc(first.caption) : "Foto barang tidak tersedia"}${first?.location ? ` · ${esc(first.location)}` : ""}</p>
+    ${showCaption || first.location ? `<p class="report-gallery-caption" id="report-gallery-caption">${showCaption ? esc(first.caption) : ""}${first.location ? `${showCaption ? " · " : ""}${esc(first.location)}` : ""}</p>` : ""}
   </section>`;
 }
 
@@ -343,37 +348,76 @@ async function detail(id) {
   const r = DB.reports.find((x) => x.id === id);
   if (!r) return;
   const isAdm = ST.user && ST.user.role === "admin";
+  const isPetugas = ST.user && ST.user.role === "petugas";
   const isOwner = ST.user && Number(ST.user.id) === Number(r.uid);
   const expireDate = exp(r);
+  const showExpiry = expireDate && (r.status === "ACTIVE" || r.status === "EXPIRED");
+  const reporterName = r.user_name || uname(r.uid) || "Pelapor";
   const takerHtml = isAdm ? await takerInfoHtml(r.id) : "";
 
+  let matchBoxHtml = "";
+  if (isAdm && r.status === "FOUND" && Array.isArray(DB.matches)) {
+    const match = DB.matches.find((m) => Number(m.lost_report_id) === Number(r.id));
+    const mf = match ? DB.found.find((f) => Number(f.id) === Number(match.found_item_id)) : null;
+    if (mf) {
+      matchBoxHtml = `<div class="detail-match-box">
+        <div>
+          <span class="detail-label">Barang Temuan Tercocokkan</span>
+          <b>${esc(mf.name)}</b>
+          <div class="meta">${esc(mf.loc)}${mf.storage_location ? ` • Rak ${esc(mf.storage_location)}` : ""}</div>
+        </div>
+        <button type="button" class="btn ghost sm" onclick="detailFound(${mf.id})">Lihat Temuan</button>
+      </div>`;
+    }
+  }
+
+  const chatBtn = !isPetugas
+    ? `<button type="button" class="btn ghost sm" onclick="chatAbout(${r.id})">${isAdm ? "Chat Pelapor" : "Chat Admin"}</button>`
+    : "";
+
+  const canExtend = (isOwner || isAdm) && r.status === "EXPIRED" && (r.extension_count || 0) < 2;
+  const primaryActions = [
+    canExtend ? `<button type="button" class="btn sm" onclick="extendReport(${r.id})">Perpanjang +3 Hari</button>` : "",
+    isAdm && r.status === "PENDING" ? `<button type="button" class="btn bad sm" onclick="closeDlg();rejectReportPrompt(${r.id})">Tolak</button><button type="button" class="btn sm" onclick="setR(${r.id},'ACTIVE');closeDlg()">Setujui (ACC)</button>` : "",
+    isAdm && r.status === "FOUND" ? `<button type="button" class="btn sm" onclick="closeDlg();verif(${r.id})">Verifikasi Kepemilikan</button>` : "",
+  ].filter(Boolean).join("");
+
   dlg(`
-    ${reportGalleryHtml(r)}
-    <div class="modal-head">
-      ${badge(r.status)}
-      <h2>${esc(r.name)}</h2>
-      <p class="meta">${esc(r.cat)}</p>
+    <div class="detail-topbar">
+      <div class="detail-topbar-left">
+        <span class="detail-type-pill lost">Laporan Hilang</span>
+        ${badge(r.status)}
+      </div>
+      <button type="button" class="modal-close-x" aria-label="Tutup" onclick="closeDlg()">&times;</button>
     </div>
-    ${r.status === "REJECTED" && r.rejected_reason ? `<div class="info-banner" style="border-color:var(--err);background:#fff5f5;margin:12px 0"><b>Alasan penolakan:</b> ${esc(r.rejected_reason)}</div>` : ""}
-    <dl class="dl">
-      <dt>Warna</dt><dd>${esc(r.color || "-")}</dd>
-      <dt>Merk</dt><dd>${esc(r.brand || "-")}</dd>
-      <dt>Lokasi hilang</dt><dd>${esc(r.loc)}</dd>
-      <dt>Tanggal lapor</dt><dd>${fmt(r.date)}</dd>
-      <dt>Ciri & Deskripsi</dt><dd>${esc(r.desc)}</dd>
-      ${isAdm ? `<dt>Pelapor</dt><dd>${esc(uname(r.uid))}</dd>` : ""}
-      ${expireDate ? `<dt>Masa aktif s/d</dt><dd>${fmt(expireDate)} (Maks. 3 hari, diperpanjang ${r.extension_count || 0}/2x)</dd>` : ""}
-    </dl>
+    <div class="detail-title-block">
+      <h2>${esc(r.name)}</h2>
+      <span class="detail-cat-chip">${esc(r.cat)}</span>
+    </div>
+    ${r.status === "REJECTED" && r.rejected_reason ? `<div class="info-banner detail-reject-banner"><b>Alasan penolakan:</b> ${esc(r.rejected_reason)}</div>` : ""}
+    ${reportGalleryHtml(r)}
+    <div class="detail-specs">
+      <div class="detail-spec"><span class="detail-label">Warna</span><b>${esc(r.color || "-")}</b></div>
+      <div class="detail-spec"><span class="detail-label">Merk</span><b>${esc(r.brand || "-")}</b></div>
+      <div class="detail-spec wide"><span class="detail-label">Lokasi Hilang</span><b>${esc(r.loc || "-")}</b></div>
+      <div class="detail-spec"><span class="detail-label">Tanggal Hilang</span><b>${fmt(r.date)}</b></div>
+      ${isAdm ? `<div class="detail-spec"><span class="detail-label">Pelapor</span><b>${esc(reporterName)}</b></div>` : ""}
+      ${showExpiry ? `<div class="detail-spec${isAdm ? " wide" : ""}"><span class="detail-label">Masa Aktif s/d</span><b>${fmt(expireDate)} <span class="detail-sub-note">(Perpanjangan ${r.extension_count || 0}/2)</span></b></div>` : ""}
+    </div>
+    <div class="detail-desc-box">
+      <span class="detail-label">Ciri &amp; Deskripsi</span>
+      <p>${esc(r.desc || "-")}</p>
+    </div>
+    ${matchBoxHtml}
     ${takerHtml}
-    <div class="foot">
-      <button type="button" class="btn chat-about" onclick="chatAbout(${r.id})">
-        ${isAdm ? `Chat ${esc(uname(r.uid) || "Pelapor")} tentang Barang Ini` : `Chat Admin tentang Barang Ini`}
-      </button>
-      <button type="button" class="btn ghost" onclick="$('dialog').close()">Tutup</button>
-      ${(isOwner || isAdm) && r.status === "EXPIRED" && (r.extension_count || 0) < 2 ? `<button class="btn sm" onclick="extendReport(${r.id})">Perpanjang +3 Hari</button>` : ""}
-      ${canDelete() ? `<button class="btn bad" onclick="deleteReport(${r.id})">Hapus Laporan</button>` : ""}
-      ${isAdm && r.status === "PENDING" ? `<button class="btn sm" onclick="setR(${r.id},'ACTIVE');$('dialog').close()">Setujui</button><button class="btn bad sm" onclick="$('dialog').close();rejectReportPrompt(${r.id})">Tolak</button>` : ""}
-      ${isAdm && r.status === "FOUND" ? `<button class="btn sm" onclick="$('dialog').close();verif(${r.id})">Verifikasi Kepemilikan</button>` : ""}
+    <div class="foot detail-foot">
+      <div class="foot-left">
+        ${canDelete() ? `<button type="button" class="btn bad sm" onclick="deleteReport(${r.id})">Hapus</button>` : ""}
+      </div>
+      <div class="foot-right">
+        ${chatBtn}
+        ${primaryActions}
+      </div>
     </div>
   `);
 }
@@ -428,22 +472,29 @@ function verif(id) {
 }
 
 async function failVerifMatch(id) {
-  const reason = prompt(
-    "Masukkan alasan verifikasi gagal / pembatalan match (misal: ciri khusus tidak cocok, klaim tidak valid):",
-  );
+  const reason = await uiPrompt({
+    title: "Verifikasi Gagal — Batalkan Match",
+    message: "Laporan akan dikembalikan ke status ACTIVE/EXPIRED dan barang temuan kembali ke status APPROVED untuk dicocokkan ulang.",
+    label: "Alasan kegagalan verifikasi *",
+    placeholder: "Contoh: Pengklaim tidak dapat menyebutkan ciri khusus barang...",
+    required: true,
+    multiline: true,
+    confirmText: "Batalkan Match",
+    danger: true,
+  });
   if (reason === null) return;
-  if (!reason.trim()) return toast("Alasan pembatalan wajib diisi.");
   try {
     const res = await API.req("/api/matches/unmatch", {
       method: "POST",
-      body: { lost_report_id: id, reason: reason.trim() },
+      body: { lost_report_id: id, reason },
     });
     toast(res.message || "Match dibatalkan. Barang dikembalikan ke status APPROVED.");
     await refreshStore();
   } catch (e) {
     return toast(e.message);
   }
-  $("dialog").close();
+  const appDlg = document.querySelector("dialog.app-modal");
+  if (appDlg) appDlg.close();
   app();
 }
 
@@ -543,7 +594,7 @@ async function submitDirectFoundReturn(foundId) {
   } catch (e) {
     return toast(e.message);
   }
-  $("dialog").close();
+  closeDlg();
   app();
 }
 
@@ -611,6 +662,6 @@ async function submitVerifReturn(id) {
   } catch (e) {
     return toast(e.message);
   }
-  $("dialog").close();
+  closeDlg();
   app();
 }

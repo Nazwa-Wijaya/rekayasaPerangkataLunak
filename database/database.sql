@@ -226,13 +226,14 @@ CREATE TABLE `audit_logs` (
 
 
 -- ==========================================================
--- DATA SEEDER AWAL
--- Password demo di-hash bcrypt (cost 10):
---   mahasiswa123, petugas123, admin123
--- Prodi user memakai daftar PRD §3.
+-- DATA AWAL PRODUKSI (BERSIH)
+-- Hanya memuat 7 kategori master dan 2 akun staf (admin & petugas).
+-- Tidak ada data dummy mahasiswa, laporan, barang temuan, match, pengembalian, atau pesan.
+-- Password staf memakai hash bcrypt (cost 12) yang kuat dan TIDAK disimpan plaintext.
+-- Staf dapat mengganti password kapan saja melalui menu Profil (PATCH /api/auth/password).
 -- ==========================================================
 
--- 1. Insert Kategori
+-- 1. Insert Kategori Master
 INSERT INTO `categories` (`id`, `name`) VALUES
 (1, 'Dompet dan tas'),
 (2, 'Elektronik'),
@@ -242,38 +243,7 @@ INSERT INTO `categories` (`id`, `name`) VALUES
 (6, 'Alat tulis dan buku'),
 (7, 'Lainnya');
 
--- 2. Insert Pengguna (kolom password_hash, bukan password plaintext)
-INSERT INTO `users` (`id`, `name`, `nim`, `prodi`, `username`, `password_hash`, `role`, `verification_status`) VALUES
-(1, 'Rina Marlina', '2211001', 'S-1 Teknik Informatika', NULL, '$2b$10$wX9chlA.s2ZDv40s.MS9jeNXck6ko1yRxId8N7RqxwoEP.XXZ9KVe', 'user', 'ACTIVE'),
-(2, 'Dimas Prakoso', '2211014', 'S-1 Teknik Industri', NULL, '$2b$10$wX9chlA.s2ZDv40s.MS9jeNXck6ko1yRxId8N7RqxwoEP.XXZ9KVe', 'user', 'ACTIVE'),
-(3, 'Sari Lubis', '2311020', 'S-1 Manajemen', NULL, '$2b$10$wX9chlA.s2ZDv40s.MS9jeNXck6ko1yRxId8N7RqxwoEP.XXZ9KVe', 'user', 'ACTIVE'),
-(4, 'Budi Santoso', NULL, 'Keamanan & Logistik', 'petugas', '$2b$10$yqVmSBakKgmxGmpoy6.Hm.NARyOlT7WlJk56NJMyGlXpDiVcO8X7C', 'petugas', 'ACTIVE'),
-(5, 'Petugas Kemahasiswaan', NULL, 'Pusat Kemahasiswaan', 'admin', '$2b$10$tGsbKAQWPuIN3BTGrmyuPuvlpuzSCC69xhZ64PXWM/7K7mIzVd0C6', 'admin', 'ACTIVE'),
-(6, 'Dewi Anggraini', '2412001', 'S-1 Sistem Informasi', NULL, '$2b$10$wX9chlA.s2ZDv40s.MS9jeNXck6ko1yRxId8N7RqxwoEP.XXZ9KVe', 'user', 'PENDING');
-
--- 3. Insert Laporan Kehilangan
-INSERT INTO `lost_reports` (`id`, `user_id`, `category_id`, `item_name`, `color`, `brand`, `building`, `lost_location`, `classroom_number`, `lost_date`, `description`, `photo`, `status`, `approved_at`, `expired_at`, `created_at`) VALUES
-(1, 1, 1, 'Dompet kulit hitam', 'Hitam', 'Eiger', 'Gedung A', 'Gedung A - Ruang kelas 305', '305', '2026-09-29', 'Berisi KTM, SIM, dan kartu ATM. Ada gantungan kunci kecil di resleting.', '', 'ACTIVE', '2026-09-30 08:00:00', '2026-10-03 08:00:00', '2026-09-29 10:15:00'),
-(2, 3, 4, 'Kunci motor Honda', 'Perak', 'Honda', 'Gedung A', 'Gedung A - Parkiran belakang', NULL, '2026-09-28', 'Gantungan boneka beruang biru.', '', 'PENDING', NULL, NULL, '2026-09-28 14:20:00'),
-(3, 2, 2, 'Earbuds putih', 'Putih', 'Xiaomi', 'Gedung B', 'Gedung B - Perpustakaan', NULL, '2026-09-27', 'Case ada stiker huruf D.', '', 'FOUND', '2026-09-28 09:00:00', '2026-10-01 09:00:00', '2026-09-27 16:30:00'),
-(4, 1, 5, 'Jaket hoodie abu-abu', 'Abu-abu', 'Uniqlo', 'Gedung B', 'Gedung B - Aula', NULL, '2026-09-22', 'Ukuran M, ada noda tinta di lengan kiri.', '', 'EXPIRED', '2026-09-24 10:00:00', '2026-09-27 10:00:00', '2026-09-22 11:00:00'),
-(5, 3, 6, 'Kalkulator ilmiah', 'Hitam', 'Casio', 'Gedung B', 'Gedung B - Ruang kelas 201', '201', '2026-09-25', 'Tertulis nama di bagian belakang.', '', 'RETURNED', '2026-09-26 13:00:00', '2026-09-29 13:00:00', '2026-09-25 09:00:00');
-
--- 4. Insert Barang Temuan
-INSERT INTO `found_items` (`id`, `category_id`, `item_name`, `color`, `brand`, `building`, `found_location`, `classroom_number`, `found_date`, `description`, `photo`, `status`, `received_by_id`, `received_by_name`, `approved_by_id`, `approved_at`, `created_at`) VALUES
-(101, 2, 'Earbuds putih dengan case', 'Putih', 'Xiaomi', 'Gedung B', 'Gedung B - Perpustakaan', NULL, '2026-09-28', 'Ditemukan di meja baca lantai 2 perpustakaan.', '', 'MATCHED', 4, 'Petugas - Budi Santoso', 5, '2026-09-28 11:00:00', '2026-09-28 10:30:00'),
-(102, 1, 'Dompet lipat hitam', 'Hitam', 'Eiger', 'Gedung A', 'Gedung A - Ruang kelas 305', '305', '2026-09-30', 'Diserahkan mahasiswa penemu ke meja admin kemahasiswaan.', '', 'APPROVED', 5, 'Admin Kemahasiswaan', 5, '2026-09-30 08:30:00', '2026-09-30 08:30:00'),
-(103, 7, 'Tumbler minum perak', 'Perak', 'Lock&Lock', 'Gedung A', 'Gedung A - Musholah lantai 1', NULL, '2026-09-29', 'Tertinggal di dekat tempat wudhu.', '', 'PENDING_APPROVAL', 4, 'Petugas - Budi Santoso', NULL, NULL, '2026-09-29 15:45:00');
-
--- 5. Insert Matches
-INSERT INTO `matches` (`id`, `lost_report_id`, `found_item_id`, `matched_by_id`, `matched_at`, `notes`) VALUES
-(1, 3, 101, 5, '2026-09-29 10:00:00', 'Kesesuaian merk Xiaomi dan stiker huruf D pada case');
-
--- 6. Insert Returns
-INSERT INTO `returns` (`id`, `lost_report_id`, `found_item_id`, `user_id`, `verified_by_id`, `returned_at`, `check_1_details`, `check_2_contents`, `check_3_proof`, `check_4_identity`, `check_5_signed`, `notes`) VALUES
-(1, 5, NULL, 3, 5, '2026-09-27 14:00:00', 1, 1, 1, 1, 1, 'Kalkulator diserahkan setelah mencocokkan tulisan nama di balik kalkulator.');
-
--- 7. Insert Messages
-INSERT INTO `messages` (`id`, `user_id`, `sender_role`, `sender_id`, `report_id`, `message`, `is_read`, `created_at`) VALUES
-(1, 2, 'admin', 5, 3, 'Halo Dimas, laporan Earbuds putih Anda telah cocok dengan temuan di Perpustakaan. Silakan datang ke kantor kemahasiswaan untuk verifikasi kepemilikan.', 1, '2026-09-29 10:05:00'),
-(2, 2, 'user', 2, 3, 'Baik terima kasih Pak, siang ini saya akan ke Gedung A membawa struk pembelian dan dus Earbuds.', 1, '2026-09-30 09:12:00');
+-- 2. Insert Akun Staf (password kuat, bcrypt cost 12, tanpa plaintext)
+INSERT INTO `users` (`id`, `name`, `nim`, `email`, `prodi`, `username`, `password_hash`, `role`, `verification_status`) VALUES
+(1, 'Admin Kemahasiswaan', NULL, NULL, 'Pusat Kemahasiswaan', 'admin', '$2b$12$egyIOzS4oO2RRFYmswBYV.IA9kdMMZgH//.swxcmArhoHTRylu9Ym', 'admin', 'ACTIVE'),
+(2, 'Petugas Keamanan', NULL, NULL, 'Keamanan & Logistik', 'petugas', '$2b$12$hoNa8R5sJ6.rwRgkcEFF/OpVUeA5dOCyK5RTmABH04mrnsNZ7jPSO', 'petugas', 'ACTIVE');

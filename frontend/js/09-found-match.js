@@ -338,17 +338,22 @@ async function submitFoundDirect(f) {
 }
 
 async function accFoundItem(id) {
-  const storage = prompt(
-    "Kode rak/loker penyimpanan barang (opsional, boleh dikosongkan):",
-    "",
-  );
+  const storage = await uiPrompt({
+    title: "Setujui (ACC) Barang Temuan",
+    message: "Barang akan tampil resmi di forum Lost & Found dan status fisik ditandai di Kantor Admin.",
+    label: "Kode rak / loker penyimpanan (opsional)",
+    placeholder: "Contoh: Rak A-03",
+    required: false,
+    multiline: false,
+    confirmText: "Setujui (ACC)",
+  });
   if (storage === null) return;
   try {
     const r = await API.req(`/api/found/${id}/approve`, {
       method: "PATCH",
       body: {
         approve: true,
-        storage_location: storage.trim(),
+        storage_location: storage,
         handover_status: "AT_ADMIN",
       },
     });
@@ -361,13 +366,21 @@ async function accFoundItem(id) {
 }
 
 async function rejectFoundItem(id) {
-  const reason = prompt("Masukkan alasan penolakan barang temuan:");
+  const reason = await uiPrompt({
+    title: "Tolak Barang Temuan",
+    message: "Alasan penolakan akan terlihat oleh Petugas pada riwayat barang.",
+    label: "Alasan penolakan *",
+    placeholder: "Contoh: Foto tidak jelas atau data lokasi belum lengkap...",
+    required: true,
+    multiline: true,
+    confirmText: "Tolak Temuan",
+    danger: true,
+  });
   if (reason === null) return;
-  if (!reason.trim()) return toast("Alasan penolakan wajib diisi.");
   try {
     const r = await API.req(`/api/found/${id}/approve`, {
       method: "PATCH",
-      body: { approve: false, reason: reason.trim() },
+      body: { approve: false, reason },
     });
     toast(r.message || "Barang temuan ditolak.");
     await refreshStore();
@@ -378,15 +391,20 @@ async function rejectFoundItem(id) {
 }
 
 async function confirmHandover(id) {
-  const storage = prompt(
-    "Konfirmasi barang fisik sudah diterima Admin. Masukkan kode rak/loker (opsional):",
-    "",
-  );
+  const storage = await uiPrompt({
+    title: "Konfirmasi Serah Terima Fisik",
+    message: "Konfirmasi bahwa barang fisik dari Petugas sudah diterima di Kantor Admin Kemahasiswaan.",
+    label: "Kode rak / loker penyimpanan (opsional)",
+    placeholder: "Contoh: Lemari B - Rak 2",
+    required: false,
+    multiline: false,
+    confirmText: "Konfirmasi Terima",
+  });
   if (storage === null) return;
   try {
     const r = await API.req(`/api/found/${id}/handover`, {
       method: "PATCH",
-      body: { storage_location: storage.trim() },
+      body: { storage_location: storage },
     });
     toast(r.message || "Serah terima fisik dikonfirmasi.");
     await refreshStore();
@@ -398,12 +416,13 @@ async function confirmHandover(id) {
 }
 
 async function archiveFoundItem(id) {
-  if (
-    !confirm(
-      "Arsipkan barang temuan ini? Gunakan untuk barang yang tidak diambil lebih dari 30 hari.",
-    )
-  )
-    return;
+  const ok = await uiConfirm({
+    title: "Arsipkan Barang Temuan",
+    message: "Pindahkan barang temuan ini ke status ARCHIVED? Gunakan untuk barang yang tidak diambil lebih dari 30 hari.",
+    confirmText: "Ya, Arsipkan",
+    danger: true,
+  });
+  if (!ok) return;
   try {
     const r = await API.req(`/api/found/${id}/archive`, {
       method: "PATCH",
@@ -425,12 +444,13 @@ async function deleteFound(id) {
   if (!f) return;
   if (!canDeleteFound(f))
     return toast("Anda tidak memiliki izin untuk menghapus barang temuan ini.");
-  if (
-    !confirm(
-      `Hapus barang temuan "${f.name}" secara permanen?\nTindakan ini dicatat di audit log.`,
-    )
-  )
-    return;
+  const ok = await uiConfirm({
+    title: "Hapus Barang Temuan",
+    message: `Hapus barang temuan "${f.name}" secara permanen? Tindakan ini dicatat di audit log.`,
+    confirmText: "Ya, Hapus Permanen",
+    danger: true,
+  });
+  if (!ok) return;
   try {
     const res = await API.req(`/api/found/${id}`, { method: "DELETE" });
     toast(res.message || "Barang temuan berhasil dihapus");
@@ -475,35 +495,63 @@ async function detailFound(id) {
     f.handover_status === "AT_PETUGAS"
       ? "Masih di Pos Petugas"
       : "Sudah di Kantor Admin";
+  const photoHtml = f.photo
+    ? `<div class="detail-photo-frame"><img src="${esc(f.photo)}" alt="${esc(f.name)}" onerror="this.parentElement.outerHTML='<div class=detail-no-photo>Foto tidak tersedia</div>'"></div>`
+    : `<div class="detail-no-photo" role="img" aria-label="Belum ada foto barang">${ic(IC.photo)}<span>Belum ada foto barang dilampirkan</span></div>`;
+
+  const chatBtn = !ST.user || ST.user.role === "user"
+    ? `<button type="button" class="btn ghost sm" onclick="chatAboutFound(${f.id})">Chat Admin</button>`
+    : "";
+
+  const primaryActions = [
+    isAdm && f.handover_status === "AT_PETUGAS" && f.status !== "REJECTED" && f.status !== "RETURNED"
+      ? `<button type="button" class="btn ghost sm" onclick="confirmHandover(${f.id})">Terima Fisik</button>`
+      : "",
+    isAdm && f.status === "PENDING_APPROVAL"
+      ? `<button type="button" class="btn bad sm" onclick="closeDlg();rejectFoundItem(${f.id})">Tolak</button><button type="button" class="btn sm" onclick="closeDlg();accFoundItem(${f.id})">Setujui (ACC)</button>`
+      : "",
+    isAdm && f.status === "APPROVED"
+      ? `<button type="button" class="btn ghost sm" onclick="archiveFoundItem(${f.id})">Arsipkan</button><button type="button" class="btn sm" onclick="closeDlg();verifDirectFound(${f.id})">Serahkan Langsung</button>`
+      : "",
+  ].filter(Boolean).join("");
+
   dlg(`
-    <div class="ph modal-photo">
-      ${f.photo ? `<img src="${f.photo}" alt="${esc(f.name)}">` : ic(IC.shield)}
+    <div class="detail-topbar">
+      <div class="detail-topbar-left">
+        <span class="detail-type-pill found">Barang Temuan</span>
+        ${badge(f.status)}
+      </div>
+      <button type="button" class="modal-close-x" aria-label="Tutup" onclick="closeDlg()">&times;</button>
     </div>
-    <div class="modal-head">
-      ${badge(f.status)}
+    <div class="detail-title-block">
       <h2>${esc(f.name)}</h2>
-      <p class="meta">${esc(f.cat)} &bull; Ditemukan di ${esc(f.loc)}</p>
+      <span class="detail-cat-chip">${esc(f.cat)}</span>
     </div>
-    ${f.status === "REJECTED" && f.rejected_reason ? `<div class="info-banner" style="border-color:var(--err);background:#fff5f5;margin:12px 0"><b>Alasan penolakan:</b> ${esc(f.rejected_reason)}</div>` : ""}
-    <dl class="dl">
-      <dt>Warna</dt><dd>${esc(f.color || "-")}</dd>
-      <dt>Merk</dt><dd>${esc(f.brand || "-")}</dd>
-      <dt>Lokasi temuan</dt><dd>${esc(f.loc)}</dd>
-      <dt>Tanggal temuan</dt><dd>${fmt(f.date)}</dd>
-      <dt>Penerima</dt><dd>${esc(f.received_by)}</dd>
-      ${isStaff ? `<dt>Posisi fisik</dt><dd>${handoverLabel}</dd>` : ""}
-      ${f.storage_location ? `<dt>Rak / Loker</dt><dd>${esc(f.storage_location)}</dd>` : ""}
-      ${isStaff && f.finder_name ? `<dt>Penemu</dt><dd>${esc(f.finder_name)}${f.finder_contact ? ` (${esc(f.finder_contact)})` : ""}</dd>` : ""}
-      <dt>Kondisi</dt><dd>${esc(f.desc || "Disimpan di kantor kemahasiswaan")}</dd>
-    </dl>
+    ${f.status === "REJECTED" && f.rejected_reason ? `<div class="info-banner detail-reject-banner"><b>Alasan penolakan:</b> ${esc(f.rejected_reason)}</div>` : ""}
+    ${photoHtml}
+    <div class="detail-specs">
+      <div class="detail-spec"><span class="detail-label">Warna</span><b>${esc(f.color || "-")}</b></div>
+      <div class="detail-spec"><span class="detail-label">Merk</span><b>${esc(f.brand || "-")}</b></div>
+      <div class="detail-spec wide"><span class="detail-label">Lokasi Temuan</span><b>${esc(f.loc || "-")}</b></div>
+      <div class="detail-spec"><span class="detail-label">Tanggal Temuan</span><b>${fmt(f.date)}</b></div>
+      <div class="detail-spec"><span class="detail-label">Penerima</span><b>${esc(f.received_by || "-")}</b></div>
+      ${isStaff ? `<div class="detail-spec"><span class="detail-label">Posisi Fisik</span><b>${handoverLabel}</b></div>` : ""}
+      ${f.storage_location ? `<div class="detail-spec"><span class="detail-label">Rak / Loker</span><b>${esc(f.storage_location)}</b></div>` : ""}
+      ${isStaff && f.finder_name ? `<div class="detail-spec wide"><span class="detail-label">Penemu</span><b>${esc(f.finder_name)}${f.finder_contact ? ` (${esc(f.finder_contact)})` : ""}</b></div>` : ""}
+    </div>
+    <div class="detail-desc-box">
+      <span class="detail-label">Kondisi &amp; Catatan</span>
+      <p>${esc(f.desc || "Disimpan di kantor kemahasiswaan")}</p>
+    </div>
     ${takerHtml}
-    <div class="foot">
-      ${!ST.user || ST.user.role === "user" ? `<button type="button" class="btn chat-about" onclick="chatAboutFound(${f.id})">Chat Admin Tanya Barang Ini</button>` : ""}
-      <button type="button" class="btn ghost" onclick="$('dialog').close()">Tutup</button>
-      ${canDeleteFound(f) ? `<button class="btn bad" onclick="deleteFound(${f.id})">Hapus Temuan</button>` : ""}
-      ${isAdm && f.handover_status === "AT_PETUGAS" && f.status !== "REJECTED" && f.status !== "RETURNED" ? `<button class="btn ghost sm" onclick="confirmHandover(${f.id})">Terima Fisik di Admin</button>` : ""}
-      ${isAdm && f.status === "PENDING_APPROVAL" ? `<button class="btn sm" onclick="$('dialog').close();accFoundItem(${f.id})">Setujui (ACC)</button><button class="btn bad sm" onclick="$('dialog').close();rejectFoundItem(${f.id})">Tolak</button>` : ""}
-      ${isAdm && f.status === "APPROVED" ? `<button class="btn sm" onclick="$('dialog').close();verifDirectFound(${f.id})">Serahkan Langsung</button><button class="btn ghost sm" onclick="archiveFoundItem(${f.id})">Arsipkan</button>` : ""}
+    <div class="foot detail-foot">
+      <div class="foot-left">
+        ${canDeleteFound(f) ? `<button type="button" class="btn bad sm" onclick="deleteFound(${f.id})">Hapus</button>` : ""}
+      </div>
+      <div class="foot-right">
+        ${chatBtn}
+        ${primaryActions}
+      </div>
     </div>
   `);
 }

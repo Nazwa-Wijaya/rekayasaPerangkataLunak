@@ -3,9 +3,9 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const db = require("../config/db");
 const { isValidProdi } = require("../config/prodi");
-const { signToken, requireAuth, requireRole } = require("../middleware/auth");
+const { signToken, requireAuth, requireRole, revokeUserTokens } = require("../middleware/auth");
 const { uploadKtm, fileToBase64 } = require("../middleware/uploadKtm");
-const { authLimiter, passwordResetLimiter } = require("../middleware/rateLimit");
+const { authLimiter, passwordResetLimiter, profileLimiter } = require("../middleware/rateLimit");
 const crypto = require("crypto");
 const nodemailer = require("nodemailer");
 const { sendErr, sendServerErr } = require("../utils/sendErr");
@@ -378,6 +378,247 @@ router.get("/api/auth/me", requireAuth, async (req, res) => {
     res.json({ success: true, user: publicUser(rows[0]) });
   } catch (err) {
     return sendServerErr(res, err, "Gagal memuat profil akun.");
+  }
+});
+
+// Update profil sendiri (dilindungi rate-limit, anti-tamper field terlarang, & wajib konfirmasi kata sandi)
+router.patch("/api/auth/profile", requireAuth, profileLimiter, async (req, res) => {
+  try {
+    const bodyObj = req.body && typeof req.body === "object" ? req.body : {};
+    const forbiddenBase = [
+      "id",
+      "role",
+      "nim",
+      "username",
+      "verification_status",
+      "ktm_photo",
+      "password",
+      "password_hash",
+      "verified_by_id",
+      "verified_at",
+      "rejected_reason",
+    ];
+    const forbidden =
+      req.auth.role === "user"
+        ? [...forbiddenBase, "name", "prodi"]
+        : forbiddenBase;
+    const badKeys = Object.keys(bodyObj).filter(
+      (k) => forbidden.includes(k) && bodyObj[k] !== undefined,
+    );
+    if (badKeys.length) {
+      await audit(
+        req.auth.id,
+        "profile.tamper_attempt",
+        "users",
+        req.auth.id,
+        `Field terlarang: ${badKeys.join(", ")} (IP: ${req.ip})`,
+      );
+      return sendErr(
+        res,
+        403,
+        "Aksi ditolak. Anda tidak diperbolehkan mengubah data identitas yang terkunci.",
+      );
+    }
+
+    const currentPassword = String(bodyObj.current_password || "");
+    if (!currentPassword) {
+      return sendErr(
+        res,
+        400,
+        "Konfirmasi kata sandi saat ini wajib diisi untuk mengubah profil.",
+      );
+    }
+
+    const [rows] = await db.query("SELECT * FROM users WHERE id = ?", [
+      req.auth.id,
+    ]);
+    if (!rows.length) return sendErr(res, 404, "Akun tidak ditemukan.");
+    const current = rows[0];
+
+    const authOk = await bcrypt.compare(
+      currentPassword,
+      current.password_hash || "",
+    );
+    if (!authOk) {
+      await audit(
+        req.auth.id,
+        "profile.auth_failed",
+        "users",
+        req.auth.id,
+        `IP: ${req.ip}`,
+      );
+      return sendErr(
+        res,
+        401,
+        "Kata sandi saat ini salah. Perubahan profil dibatalkan.",
+      );
+    }
+
+    const isStaff = current.role === "admin" || current.role === "petugas";
+    const fields = [];
+    const params = [];
+    const changedFields = [];
+
+    if (bodyObj.email !== undefined) {
+      const email = String(bodyObj.email || "").trim().toLowerCase();
+      if (email) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return sendErr(res, 400, "Format email tidak valid.");
+        }
+        const [dup] = await db.query(
+          "SELECT id FROM users WHERE LOWER(email) = ? AND id != ?",
+          [email, req.auth.id],
+        );
+        if (dup.length) {
+          return sendErr(res, 400, "Email sudah digunakan akun lain.");
+        }
+        fields.push("email = ?");
+        params.push(email);
+      } else {
+        fields.push("email = NULL");
+      }
+      changedFields.push("email");
+    }
+
+    if (isStaff) {
+      if (bodyObj.name !== undefined) {
+        const name = String(bodyObj.name || "").trim();
+        if (name.length < 2 || name.length > 100) {
+          return sendErr(res, 400, "Nama lengkap harus 2-100 karakter.");
+        }
+        fields.push("name = ?");
+        params.push(name);
+        changedFields.push("name");
+      }
+      if (bodyObj.prodi !== undefined) {
+        const prodi = String(bodyObj.prodi || "").trim();
+        if (prodi.length > 100) {
+          return sendErr(res, 400, "Divisi / bagian maksimal 100 karakter.");
+        }
+        fields.push("prodi = ?");
+        params.push(prodi || null);
+        changedFields.push("prodi");
+      }
+    }
+
+    if (!fields.length) {
+      return res.json({
+        success: true,
+        message: "Tidak ada perubahan pada profil.",
+        user: publicUser(current),
+      });
+    }
+
+    params.push(req.auth.id);
+    await db.query(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`, params);
+    await audit(
+      req.auth.id,
+      "profile.update",
+      "users",
+      req.auth.id,
+      `Fields: ${changedFields.join(", ")} | IP: ${req.ip}`,
+    );
+
+    const [updatedRows] = await db.query("SELECT * FROM users WHERE id = ?", [
+      req.auth.id,
+    ]);
+    res.json({
+      success: true,
+      message: "Profil berhasil diperbarui.",
+      user: publicUser(updatedRows[0] || current),
+    });
+  } catch (err) {
+    return sendServerErr(res, err, "Gagal memperbarui profil.");
+  }
+});
+
+// Ganti kata sandi sendiri (rate-limit, kebijakan sandi kuat, hapus token OTP, & cabut sesi lama)
+router.patch("/api/auth/password", requireAuth, profileLimiter, async (req, res) => {
+  try {
+    const currentPassword = String(req.body.current_password || "");
+    const newPassword = String(req.body.new_password || "");
+    const confirmPassword = String(req.body.confirm_password || "");
+
+    if (!currentPassword) {
+      return sendErr(res, 400, "Kata sandi lama wajib diisi.");
+    }
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      return sendErr(res, 400, "Kata sandi baru harus 8-72 karakter.");
+    }
+    if (!/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      return sendErr(
+        res,
+        400,
+        "Kata sandi baru wajib mengandung kombinasi huruf dan angka.",
+      );
+    }
+    if (newPassword !== confirmPassword) {
+      return sendErr(res, 400, "Konfirmasi kata sandi baru tidak sama.");
+    }
+    if (newPassword === currentPassword) {
+      return sendErr(
+        res,
+        400,
+        "Kata sandi baru tidak boleh sama dengan kata sandi lama.",
+      );
+    }
+
+    const [rows] = await db.query(
+      "SELECT id, password_hash, nim, username, email FROM users WHERE id = ?",
+      [req.auth.id],
+    );
+    if (!rows.length) return sendErr(res, 404, "Akun tidak ditemukan.");
+    const userRow = rows[0];
+
+    const newLower = newPassword.toLowerCase();
+    const blockedVals = [userRow.nim, userRow.username, userRow.email]
+      .filter(Boolean)
+      .map((v) => String(v).toLowerCase());
+    if (blockedVals.includes(newLower)) {
+      return sendErr(
+        res,
+        400,
+        "Kata sandi baru tidak boleh sama dengan NIM, username, atau email.",
+      );
+    }
+
+    const ok = await bcrypt.compare(currentPassword, userRow.password_hash || "");
+    if (!ok) {
+      await audit(
+        req.auth.id,
+        "password.auth_failed",
+        "users",
+        req.auth.id,
+        `IP: ${req.ip}`,
+      );
+      return sendErr(res, 400, "Kata sandi lama salah.");
+    }
+
+    const hash = await bcrypt.hash(newPassword, 10);
+    await db.query("UPDATE users SET password_hash = ? WHERE id = ?", [
+      hash,
+      req.auth.id,
+    ]);
+    await db.query("DELETE FROM password_reset_tokens WHERE user_id = ?", [
+      req.auth.id,
+    ]);
+    revokeUserTokens(req.auth.id);
+    await audit(
+      req.auth.id,
+      "password.change",
+      "users",
+      req.auth.id,
+      `IP: ${req.ip}`,
+    );
+
+    res.json({
+      success: true,
+      require_relogin: true,
+      message:
+        "Kata sandi berhasil diperbarui. Demi keamanan, silakan masuk kembali dengan kata sandi baru.",
+    });
+  } catch (err) {
+    return sendServerErr(res, err, "Gagal memperbarui kata sandi.");
   }
 });
 

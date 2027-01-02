@@ -1,4 +1,4 @@
-// middleware/rateLimit.js — Rate-limit login+register.
+// middleware/rateLimit.js — Rate-limit login, register, reset password, dan profil.
 const rateLimit = require("express-rate-limit");
 
 // Rate-limit login + register (PRD §8)
@@ -17,4 +17,15 @@ const passwordResetLimiter = rateLimit({
   message: { success: false, message: "Terlalu banyak permintaan. Coba lagi nanti." },
 });
 
-module.exports = { authLimiter, passwordResetLimiter };
+const profileLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === "test" ? 1000 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Terlalu banyak percobaan perubahan profil/sandi. Coba lagi dalam 15 menit.",
+  },
+});
+
+module.exports = { authLimiter, passwordResetLimiter, profileLimiter };

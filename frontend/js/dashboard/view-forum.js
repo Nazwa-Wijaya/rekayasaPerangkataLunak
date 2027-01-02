@@ -112,8 +112,19 @@ function fvAsideCards(shown) {
     .sort((a, b) => b[1] - a[1])
     .map(([label, value], i) => ({ label, value, color: fvPalette[Math.min(i, fvPalette.length - 1)] }));
   const total = shown.length;
-  const returned = DB.reports
-    .filter((r) => r.status === "FOUND")
+  const pairedFoundIds = new Set(
+    (DB.returns || [])
+      .filter((rt) => rt.lost_report_id && rt.found_item_id)
+      .map((rt) => Number(rt.found_item_id)),
+  );
+  const returned = [
+    ...DB.reports
+      .filter((r) => r.status === "RETURNED")
+      .map((r) => ({ ...r, _kind: "lost" })),
+    ...DB.found
+      .filter((f) => f.status === "RETURNED" && !pairedFoundIds.has(Number(f.id)))
+      .map((f) => ({ ...f, _kind: "found" })),
+  ]
     .sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at))
     .slice(0, 4);
   return `
@@ -134,10 +145,10 @@ function fvAsideCards(shown) {
         returned.length
           ? `<ul class="fv-list">${returned
               .map(
-                (r) => `<li ${r.id ? `onclick="detail(${r.id})" tabindex="0"` : ""}>
+                (r) => `<li ${r.id ? `onclick="${r._kind === "found" ? `detailFound(${r.id})` : `detail(${r.id})`}" tabindex="0"` : ""}>
             ${r.photo ? `<img class="fv-return-photo" src="${esc(r.photo)}" alt="${esc(r.name)}" onerror="this.remove()">` : `<span class="fv-ico lime">${fvI(FVP.check)}</span>`}
-            <div class="fv-li-main"><b>${esc(r.name)}</b><small>${esc(r.cat)} • ${esc(r.building || r.loc || "Lokasi tidak diketahui")}</small><small>Ditemukan • ${fmt(r.updated_at || r.created_at)}</small></div>
-            <span class="fv-chip st-found">Ditemukan</span></li>`,
+            <div class="fv-li-main"><b>${esc(r.name)}</b><small>${esc(r.cat)} • ${esc(r.building || r.loc || "Lokasi tidak diketahui")}</small><small>Dikembalikan • ${fmt(r.updated_at || r.created_at)}</small></div>
+            <span class="fv-chip st-returned">Dikembalikan</span></li>`,
               )
               .join("")}</ul>`
           : fvEmpty("Belum ada barang yang dikembalikan.")

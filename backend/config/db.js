@@ -13,6 +13,7 @@ const dbConfig = isLocalMode
       database: process.env.LOCAL_DB_NAME || 'lost_and_found_kampus',
       port: Number(process.env.LOCAL_DB_PORT) || 3306,
       waitForConnections: true,
+      enableKeepAlive: true,
       connectionLimit: 10,
       queueLimit: 0,
     }
@@ -23,16 +24,20 @@ const dbConfig = isLocalMode
       database: process.env.DB_NAME || 'lost_and_found_kampus',
       port: Number(process.env.DB_PORT) || 3306,
       waitForConnections: true,
+      enableKeepAlive: true,
       connectionLimit: 10,
       queueLimit: 0,
     };
 
-// Jika mode cloud terhubung ke Aiven (atau DB_SSL=true), aktifkan SSL
-if (
-  !isLocalMode &&
-  ((dbConfig.host && dbConfig.host.includes('aivencloud.com')) ||
-    String(process.env.DB_SSL || '').toLowerCase() === 'true')
-) {
+// Jika mode cloud terhubung ke provider TLS (Aiven / TiDB Cloud / PlanetScale) atau DB_SSL=true, aktifkan SSL
+const hostLower = String(dbConfig.host || '').toLowerCase();
+const needsCloudSsl =
+  hostLower.includes('aivencloud.com') ||
+  hostLower.includes('tidbcloud.com') ||
+  hostLower.includes('psdb.cloud') ||
+  String(process.env.DB_SSL || '').trim().toLowerCase() === 'true';
+
+if (!isLocalMode && needsCloudSsl) {
   dbConfig.ssl = { rejectUnauthorized: false };
 }
 

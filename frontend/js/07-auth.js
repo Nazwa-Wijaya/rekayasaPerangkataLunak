@@ -404,7 +404,7 @@ async function doAuth(form) {
 // Klasifikasi peran dari data akun: admin -> Dashboard Admin,
 // petugas -> Dashboard Petugas, mahasiswa -> Forum (atau chat tertunda).
 function enterAppByRole(u) {
-  if (ST.pendingChat) return afterLoginCheck();
+  if (ST.pendingChat || ST.pendingFoundChat) return afterLoginCheck();
   if (u.role === "admin") {
     ST.view = "dash";
     toast("Masuk sebagai Admin Kemahasiswaan");
@@ -424,6 +424,10 @@ function afterLoginCheck() {
     const { rid } = ST.pendingChat;
     ST.pendingChat = null;
     chatAbout(rid);
+  } else if (ST.pendingFoundChat) {
+    const { fid } = ST.pendingFoundChat;
+    ST.pendingFoundChat = null;
+    chatAboutFound(fid);
   } else {
     ST.view = "forum";
     render();
@@ -457,15 +461,21 @@ async function verifyReg(id, approve) {
   }
   if (!approve) {
     const label = u ? `${u.name} (${u.nim})` : `ID ${id}`;
-    const reason = prompt(
-      `Tolak pendaftaran ${label}?\nTulis alasan penolakan:`,
-    );
+    const reason = await uiPrompt({
+      title: "Tolak Pendaftaran Mahasiswa",
+      message: `Pendaftaran ${label} akan ditolak.`,
+      label: "Alasan penolakan *",
+      placeholder: "Contoh: Foto KTM buram / tidak terbaca...",
+      required: true,
+      multiline: true,
+      confirmText: "Tolak Pendaftaran",
+      danger: true,
+    });
     if (reason === null) return;
-    if (!reason.trim()) return toast("Alasan penolakan wajib diisi.");
     try {
       const r = await API.req("/api/auth/verify-registration", {
         method: "POST",
-        body: { user_id: id, approve: false, reason: reason.trim() },
+        body: { user_id: id, approve: false, reason },
       });
       toast(r.message || "Pendaftaran ditolak dengan alasan.");
       await refreshStore();
@@ -475,7 +485,12 @@ async function verifyReg(id, approve) {
     return app();
   }
   const label = u ? `${u.name} (${u.nim}, ${u.prodi})` : `ID ${id}`;
-  if (!confirm(`Setujui pendaftaran ${label}?`)) return;
+  const ok = await uiConfirm({
+    title: "Setujui Pendaftaran Mahasiswa",
+    message: `Aktifkan akun ${label} agar dapat login dan membuat laporan kehilangan?`,
+    confirmText: "Setujui & Aktifkan",
+  });
+  if (!ok) return;
   try {
     const r = await API.req("/api/auth/verify-registration", {
       method: "POST",

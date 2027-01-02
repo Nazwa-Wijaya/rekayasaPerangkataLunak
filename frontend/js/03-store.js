@@ -173,9 +173,11 @@ let ST = {
   fs: "",
   fg: "",
   chat: null, // target user ID for admin/petugas view
+  chatQuery: "", // search query for admin chat student list
   chatReportId: null, // item context being discussed
   draft: "",
   pendingChat: null, // if user clicked chat before login
+  pendingFoundChat: null, // if user clicked chat on found item before login
 };
 
 // API backend (produksi, wajib). Tidak ada mode offline/demo.
